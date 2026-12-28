@@ -1,0 +1,24 @@
+# Gradle & Android Studio build artifacts
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+*.iml
+.idea/
+local.properties
+
+# Signing keys & secrets (never commit)
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# Local personal backup data (never commit)
+/data/
+
+# Local tool and OS files
+.DS_Store
+.superpowers/
+.playwright-mcp/
+.taste-skill/

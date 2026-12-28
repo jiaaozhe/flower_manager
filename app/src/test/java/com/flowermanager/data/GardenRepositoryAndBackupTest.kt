@@ -1,0 +1,289 @@
+package com.flowermanager.data
+
+import android.graphics.Bitmap
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.flowermanager.data.backup.BackupArchive
+import com.flowermanager.data.backup.BackupManager
+import com.flowermanager.data.backup.BackupManifest
+import com.flowermanager.data.backup.ManifestCounts
+import com.flowermanager.data.db.GardenDatabase
+import com.flowermanager.data.media.MediaStoreManager
+import com.flowermanager.data.prefs.AppPrefsStore
+import com.flowermanager.data.prefs.WebDavConfig
+import com.flowermanager.data.repository.DraftPhotoItem
+import com.flowermanager.data.repository.GardenRepository
+import com.flowermanager.domain.GardenConstants
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okio.Buffer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@RunWith(RobolectricTestRunner::class)
+class GardenRepositoryAndBackupTest {
+
+    private data class TestEnv(
+        val root: File,
+        val repo: GardenRepository,
+        val prefs: AppPrefsStore,
+        val manager: BackupManager,
+    )
+
+    private fun createTempEnv(): TestEnv {
+        val root = Files.createTempDirectory("flower-test-").toFile()
+        val db = GardenDatabase(File(root, "flower_manager.db"))
+        val media = MediaStoreManager(root)
+        val repo = GardenRepository(db, media)
+        val ds = PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            produceFile = { File(root, "prefs.preferences_pb") },
+        )
+        val prefs = AppPrefsStore(ds)
+        val manager = BackupManager(
+            rootDir = root,
+            database = db,
+            mediaStore = media,
+            prefsStore = prefs,
+            onDatabaseRestored = { repo.refresh() },
+        )
+        return TestEnv(root, repo, prefs, manager)
+    }
+
+    private fun startMockWebDav(stored: ConcurrentHashMap<String, ByteArray>): MockWebServer {
+        return MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.path ?: "/"
+                    return when (request.method) {
+                        "MKCOL" -> MockResponse().setResponseCode(201)
+                        "PUT" -> {
+                            stored[path] = request.body.readByteArray()
+                            MockResponse().setResponseCode(201)
+                        }
+                        "GET" -> {
+                            val bytes = stored[path] ?: return MockResponse().setResponseCode(404)
+                            MockResponse().setResponseCode(200).setBody(Buffer().write(bytes))
+                        }
+                        "DELETE" -> {
+                            stored.remove(path)
+                            MockResponse().setResponseCode(204)
+                        }
+                        "PROPFIND" -> {
+                            val itemsXml = stored.entries.joinToString("") { (p, bytes) ->
+                                "<d:response><d:href>$p</d:href><d:propstat><d:prop>" +
+                                    "<d:resourcetype/><d:getcontentlength>${bytes.size}</d:getcontentlength>" +
+                                    "<d:getlastmodified>Mon, 28 Dec 2026 13:49:55 GMT</d:getlastmodified>" +
+                                    "</d:prop></d:propstat></d:response>"
+                            }
+                            val xml = """<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">$itemsXml</d:multistatus>"""
+                            MockResponse().setResponseCode(207).setBody(xml)
+                        }
+                        else -> MockResponse().setResponseCode(405)
+                    }
+                }
+            }
+            start()
+        }
+    }
+
+    private fun createSampleJpeg(dir: File, name: String): File {
+        val bmp = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        val file = File(dir, name)
+        FileOutputStream(file).use { out ->
+            bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+        }
+        bmp.recycle()
+        return file
+    }
+
+    @Test
+    fun repositoryCrudCascadeAndBatchCareWorkAtomically() = runBlocking {
+        val env = createTempEnv()
+        try {
+            val sampleImg = createSampleJpeg(env.root, "sample.jpg")
+            val draft = DraftPhotoItem(id = "d1", file = sampleImg, stage = "盛开")
+
+            val p1 = env.repo.createPlant(
+                name = "祥云",
+                species = "蝴蝶兰",
+                purchaseDate = "2026-12-01",
+                source = "花市",
+                initialState = "成株",
+                location = "客厅",
+                notes = "喜散射光",
+                draftPhotos = listOf(draft),
+            )
+            val p2 = env.repo.createPlant(
+                name = "果汁阳台",
+                species = "月季",
+                purchaseDate = "2026-12-10",
+                source = "网购",
+                initialState = "小苗",
+                location = "阳台",
+                notes = "",
+            )
+
+            assertEquals(2, env.repo.snapshot.value.plants.size)
+            val p1Photos = env.repo.snapshot.value.photosFor(p1.id)
+            assertEquals(1, p1Photos.size)
+            val savedPhotoFile = env.repo.mediaStore.resolveImageFile(p1Photos.first().filePath)
+            assertNotNull(savedPhotoFile)
+            assertTrue(savedPhotoFile!!.exists())
+
+            env.repo.setCoverPhoto(p1.id, p1Photos.first().id)
+            assertEquals(p1Photos.first().id, env.repo.snapshot.value.plantById(p1.id)?.coverPhotoId)
+            env.repo.deletePhoto(p1Photos.first().id)
+            assertNull(env.repo.snapshot.value.plantById(p1.id)?.coverPhotoId)
+            assertFalse(savedPhotoFile.exists())
+
+            val careDay = LocalDate.of(2026, 12, 20)
+            env.repo.logCare(listOf(p1.id, p2.id), GardenConstants.CARE_WATER, date = careDay)
+            env.repo.logCare(listOf(p1.id), GardenConstants.CARE_FERTILIZE, date = careDay, fertilizerType = "开花肥")
+            assertEquals("2026-12-27T00:00:00", env.repo.snapshot.value.plantById(p1.id)?.nextWaterDate)
+            assertEquals("2027-01-19T00:00:00", env.repo.snapshot.value.plantById(p1.id)?.nextFertilizeDate)
+            assertEquals("2026-12-27T00:00:00", env.repo.snapshot.value.plantById(p2.id)?.nextWaterDate)
+
+            env.repo.addFertilizer("开花肥")
+            assertEquals(1, env.repo.snapshot.value.fertilizers.size)
+            env.repo.deleteAllPlants()
+            assertEquals(0, env.repo.snapshot.value.plants.size)
+            assertEquals(0, env.repo.snapshot.value.careLogs.size)
+            assertEquals(1, env.repo.snapshot.value.fertilizers.size)
+        } finally {
+            env.repo.database.close()
+            env.root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun webDavBackupAndRestorePreservesAllDataAndRejectsCorruptArchives() = runBlocking {
+        val envA = createTempEnv()
+        val envB = createTempEnv()
+        val stored = ConcurrentHashMap<String, ByteArray>()
+        val server = startMockWebDav(stored)
+        try {
+            val davCfg = WebDavConfig(
+                enabled = true,
+                url = server.url("/dav/").toString(),
+                username = "u",
+                password = "p",
+                remoteDir = "flower-manager-backups",
+            )
+            envA.prefs.saveWebDavConfig(davCfg)
+            envB.prefs.saveWebDavConfig(davCfg)
+
+            val img = createSampleJpeg(envA.root, "orchid.jpg")
+            val plant = envA.repo.createPlant(
+                name = "星月",
+                species = "蝴蝶兰",
+                purchaseDate = "2026-12-05",
+                source = "花市",
+                initialState = "成株",
+                location = "窗台",
+                notes = "花剑健壮",
+                draftPhotos = listOf(DraftPhotoItem(id = "d1", file = img, stage = "花苞")),
+            )
+            envA.repo.logCare(listOf(plant.id), GardenConstants.CARE_WATER, LocalDate.of(2026, 12, 25))
+            envA.repo.addFertilizer("通用型复合肥")
+            envA.repo.savePhotoStages(listOf("刚买", "复花"))
+
+            val runRes = envA.manager.runWebDavBackup("manual")
+            assertEquals(1, runRes.manifest.counts.plants)
+            assertEquals(1, runRes.manifest.counts.careLogs)
+            assertEquals(1, runRes.manifest.counts.photos)
+            assertEquals(1, runRes.manifest.counts.fertilizers)
+            assertEquals(1, runRes.manifest.counts.imageFiles)
+
+            // Restore into clean environment B over WebDAV
+            val restored = envB.manager.restoreFromWebDav(runRes.backup.name)
+            assertEquals(1, restored.manifest.counts.plants)
+            assertEquals(1, envB.repo.snapshot.value.plants.size)
+            assertEquals("星月", envB.repo.snapshot.value.plants.first().name)
+            assertEquals(listOf("刚买", "复花"), envB.repo.snapshot.value.settings.photoStages)
+            val restoredImg = envB.repo.mediaStore.resolveImageFile(envB.repo.snapshot.value.photos.first().filePath)
+            assertTrue(restoredImg != null && restoredImg.exists())
+
+            // Corrupt remote ZIP must be rejected without touching existing data
+            val badName = "flower-manager-20261228-000001.zip"
+            val badZip = File(envB.root, badName)
+            ZipOutputStream(FileOutputStream(badZip)).use { zos ->
+                val fakeManifest = Json.encodeToString(
+                    BackupManifest(
+                        version = 1,
+                        app = "flower-manager",
+                        createdAt = "2026-12-28T00:00:00Z",
+                        dbSha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+                        counts = ManifestCounts(),
+                    ),
+                )
+                zos.putNextEntry(ZipEntry("manifest.json"))
+                zos.write(fakeManifest.toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("flower_manager.db"))
+                zos.write("not-a-db".toByteArray())
+                zos.closeEntry()
+            }
+            stored["/dav/flower-manager-backups/$badName"] = badZip.readBytes()
+
+            var threw = false
+            try {
+                envB.manager.restoreFromWebDav(badName)
+            } catch (_: Exception) {
+                threw = true
+            }
+            assertTrue("Corrupt archive must fail validation", threw)
+            assertEquals(1, envB.repo.snapshot.value.plants.size)
+        } finally {
+            server.shutdown()
+            envA.repo.database.close()
+            envB.repo.database.close()
+            envA.root.deleteRecursively()
+            envB.root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun saveWebDavConfigTrimsWhitespaceAroundCredentials() = runBlocking {
+        val env = createTempEnv()
+        try {
+            env.prefs.saveWebDavConfig(
+                WebDavConfig(
+                    enabled = true,
+                    url = "  https://dav.jianguoyun.com/dav/ \n",
+                    username = " user@example.com ",
+                    password = " secret-app-token \n",
+                    remoteDir = " flower-manager-backups ",
+                ),
+            )
+            val saved = env.prefs.current().webDav
+            assertEquals("https://dav.jianguoyun.com/dav/", saved.url)
+            assertEquals("user@example.com", saved.username)
+            assertEquals("secret-app-token", saved.password)
+            assertEquals("flower-manager-backups", saved.remoteDir)
+        } finally {
+            env.repo.database.close()
+            env.root.deleteRecursively()
+        }
+    }
+}

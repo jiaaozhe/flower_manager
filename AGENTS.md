@@ -1,0 +1,6 @@
+- Do not preserve backward compatibility. Remove obsolete paths instead of adding compatibility layers, fallbacks, or migrations.
+- Choose the simplest implementation that fully meets the current requirements. Avoid speculative abstractions, configuration, and indirection.
+- Keep components modular and concerns clearly separated.
+- Prefer established, well-maintained libraries when they reduce overall complexity or improve reliability. Do not reimplement common functionality without a clear reason.
+- Make architectural decisions for the long term. Do not accept a stopgap that only works for now and is meant to be replaced later.
+- Never run broad process-termination commands such as `pkill` or `killall`: they can match and kill the user's own running applications (e.g. their browser). Only terminate processes you started yourself, and target them by the exact PID or child-process handle you obtained. Read-only process inspection (`pgrep`, `lsof`) is fine.
