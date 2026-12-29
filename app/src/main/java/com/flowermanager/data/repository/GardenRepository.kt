@@ -252,6 +252,9 @@ class GardenRepository(
 
     suspend fun addFertilizer(
         name: String,
+        tags: List<String> = emptyList(),
+        dilutionRatio: String = "",
+        notes: String = "",
         draftPhoto: DraftPhotoItem? = null,
     ): Fertilizer = withContext(Dispatchers.IO) {
         val trimmed = name.trim()
@@ -259,6 +262,7 @@ class GardenRepository(
         val existing = database.listFertilizers()
         require(existing.none { it.name == trimmed }) { "该肥料已存在" }
 
+        val cleanedTags = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val photoPath = draftPhoto?.let {
             mediaStore.importFileToImages(
                 sourceFile = it.file,
@@ -270,6 +274,9 @@ class GardenRepository(
             database.createFertilizer(
                 name = trimmed,
                 photoPath = photoPath,
+                tags = cleanedTags,
+                dilutionRatio = dilutionRatio.trim(),
+                notes = notes.trim(),
                 createdAt = DateUtils.nowIsoTimestamp(),
             )
         } catch (t: Throwable) {
@@ -278,6 +285,54 @@ class GardenRepository(
         }
         _snapshot.value = loadSnapshotSync()
         created
+    }
+
+    suspend fun updateFertilizer(
+        id: Long,
+        name: String,
+        tags: List<String> = emptyList(),
+        dilutionRatio: String = "",
+        notes: String = "",
+        draftPhoto: DraftPhotoItem? = null,
+        removeExistingPhoto: Boolean = false,
+    ): Fertilizer = withContext(Dispatchers.IO) {
+        val current = database.getFertilizer(id) ?: throw IllegalArgumentException("肥料不存在")
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "肥料名称不能为空" }
+        val existing = database.listFertilizers()
+        require(existing.none { it.id != id && it.name == trimmed }) { "该肥料已存在" }
+
+        val cleanedTags = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val importedPath = draftPhoto?.let {
+            mediaStore.importFileToImages(
+                sourceFile = it.file,
+                prefix = "fertilizer",
+                keepPng = it.isPng,
+            )
+        }
+        val nextPhotoPath = when {
+            importedPath != null -> importedPath
+            removeExistingPhoto -> null
+            else -> current.photoPath
+        }
+        val updated = try {
+            database.updateFertilizer(
+                id = id,
+                name = trimmed,
+                photoPath = nextPhotoPath,
+                tags = cleanedTags,
+                dilutionRatio = dilutionRatio.trim(),
+                notes = notes.trim(),
+            ) ?: throw IllegalArgumentException("肥料不存在")
+        } catch (t: Throwable) {
+            mediaStore.deleteRelativeFile(importedPath)
+            throw t
+        }
+        if (current.photoPath != null && current.photoPath != nextPhotoPath) {
+            mediaStore.deleteRelativeFile(current.photoPath)
+        }
+        _snapshot.value = loadSnapshotSync()
+        updated
     }
 
     suspend fun deleteFertilizer(id: Long) = withContext(Dispatchers.IO) {

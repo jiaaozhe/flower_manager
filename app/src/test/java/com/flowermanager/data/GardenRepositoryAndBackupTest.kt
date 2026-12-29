@@ -164,8 +164,50 @@ class GardenRepositoryAndBackupTest {
             assertEquals("2027-01-19T00:00:00", env.repo.snapshot.value.plantById(p1.id)?.nextFertilizeDate)
             assertEquals("2026-12-27T00:00:00", env.repo.snapshot.value.plantById(p2.id)?.nextWaterDate)
 
-            env.repo.addFertilizer("开花肥")
+            val fertImg1 = createSampleJpeg(env.root, "fert1.jpg")
+            val fertImg2 = createSampleJpeg(env.root, "fert2.jpg")
+            val fert = env.repo.addFertilizer(
+                name = "开花肥",
+                tags = listOf("促花", "高磷钾", "促花"),
+                dilutionRatio = "1:1000",
+                notes = "花期每周一次",
+                draftPhoto = DraftPhotoItem(id = "fd1", file = fertImg1),
+            )
             assertEquals(1, env.repo.snapshot.value.fertilizers.size)
+            assertEquals(listOf("促花", "高磷钾"), fert.tags)
+            assertEquals("1:1000", fert.dilutionRatio)
+            assertEquals("花期每周一次", fert.notes)
+            val oldFertImgFile = env.repo.mediaStore.resolveImageFile(fert.photoPath)
+            assertTrue(oldFertImgFile != null && oldFertImgFile.exists())
+
+            val renamed = env.repo.updateFertilizer(
+                id = fert.id,
+                name = "花多多2号",
+                tags = listOf("促花", "叶面肥"),
+                dilutionRatio = "1:1500",
+                notes = "避开正午",
+                draftPhoto = DraftPhotoItem(id = "fd2", file = fertImg2),
+            )
+            assertEquals("花多多2号", renamed.name)
+            assertEquals(listOf("促花", "叶面肥"), renamed.tags)
+            assertEquals("1:1500", renamed.dilutionRatio)
+            assertEquals("避开正午", renamed.notes)
+            assertFalse("Replaced fertilizer photo must be cleaned up", oldFertImgFile!!.exists())
+            val newFertImgFile = env.repo.mediaStore.resolveImageFile(renamed.photoPath)
+            assertTrue(newFertImgFile != null && newFertImgFile.exists())
+            assertEquals(1, env.repo.snapshot.value.fertilizerUsageCounts()["花多多2号"])
+
+            val removedPhoto = env.repo.updateFertilizer(
+                id = fert.id,
+                name = "花多多2号",
+                tags = renamed.tags,
+                dilutionRatio = renamed.dilutionRatio,
+                notes = renamed.notes,
+                removeExistingPhoto = true,
+            )
+            assertNull(removedPhoto.photoPath)
+            assertFalse("Removed fertilizer photo must be deleted", newFertImgFile!!.exists())
+
             env.repo.deleteAllPlants()
             assertEquals(0, env.repo.snapshot.value.plants.size)
             assertEquals(0, env.repo.snapshot.value.careLogs.size)
@@ -205,7 +247,12 @@ class GardenRepositoryAndBackupTest {
                 draftPhotos = listOf(DraftPhotoItem(id = "d1", file = img, stage = "花苞")),
             )
             envA.repo.logCare(listOf(plant.id), GardenConstants.CARE_WATER, LocalDate.of(2026, 12, 25))
-            envA.repo.addFertilizer("通用型复合肥")
+            envA.repo.addFertilizer(
+                name = "通用型复合肥",
+                tags = listOf("通用", "缓释"),
+                dilutionRatio = "1:1000",
+                notes = "生长期使用",
+            )
             envA.repo.savePhotoStages(listOf("刚买", "复花"))
 
             val runRes = envA.manager.runWebDavBackup("manual")
@@ -220,6 +267,11 @@ class GardenRepositoryAndBackupTest {
             assertEquals(1, restored.manifest.counts.plants)
             assertEquals(1, envB.repo.snapshot.value.plants.size)
             assertEquals("星月", envB.repo.snapshot.value.plants.first().name)
+            val restoredFert = envB.repo.snapshot.value.fertilizers.first()
+            assertEquals("通用型复合肥", restoredFert.name)
+            assertEquals(listOf("通用", "缓释"), restoredFert.tags)
+            assertEquals("1:1000", restoredFert.dilutionRatio)
+            assertEquals("生长期使用", restoredFert.notes)
             assertEquals(listOf("刚买", "复花"), envB.repo.snapshot.value.settings.photoStages)
             val restoredImg = envB.repo.mediaStore.resolveImageFile(envB.repo.snapshot.value.photos.first().filePath)
             assertTrue(restoredImg != null && restoredImg.exists())
@@ -284,6 +336,65 @@ class GardenRepositoryAndBackupTest {
         } finally {
             env.repo.database.close()
             env.root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun legacyFertilizersTableWithoutMetadataColumnsUpgradesCleanly() = runBlocking {
+        val root = Files.createTempDirectory("flower-legacy-fert-").toFile()
+        val dbFile = File(root, "flower_manager.db")
+        try {
+            val raw = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+            raw.execSQL(
+                """
+                CREATE TABLE plants (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    coverPhotoId INTEGER
+                )
+                """.trimIndent(),
+            )
+            raw.execSQL(
+                """
+                CREATE TABLE fertilizers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    photoPath TEXT,
+                    createdAt TEXT
+                )
+                """.trimIndent(),
+            )
+            raw.execSQL(
+                "INSERT INTO fertilizers (name, photoPath, createdAt) VALUES ('花多多1号', NULL, '2026-12-01T00:00:00Z')",
+            )
+            raw.close()
+
+            val db = GardenDatabase(dbFile)
+            try {
+                val list = db.listFertilizers()
+                assertEquals(1, list.size)
+                assertEquals("花多多1号", list.first().name)
+                assertEquals(emptyList<String>(), list.first().tags)
+                assertEquals("", list.first().dilutionRatio)
+                assertEquals("", list.first().notes)
+
+                val updated = db.updateFertilizer(
+                    id = list.first().id,
+                    name = "花多多1号",
+                    photoPath = null,
+                    tags = listOf("通用", "促叶"),
+                    dilutionRatio = "1:1000",
+                    notes = "均衡肥",
+                )
+                assertNotNull(updated)
+                assertEquals(listOf("通用", "促叶"), updated!!.tags)
+                assertEquals("1:1000", updated.dilutionRatio)
+                assertEquals("均衡肥", updated.notes)
+            } finally {
+                db.close()
+            }
+        } finally {
+            root.deleteRecursively()
         }
     }
 }

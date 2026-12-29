@@ -259,6 +259,55 @@ fun CareLogDialog(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                    val activeFert = if (!useCustomFertilizer) {
+                        fertilizers.firstOrNull { it.name == selectedFertilizer }
+                    } else {
+                        null
+                    }
+                    val hasFertInfo = activeFert != null && (
+                        activeFert.dilutionRatio.isNotBlank() ||
+                            activeFert.tags.isNotEmpty() ||
+                            activeFert.notes.isNotBlank()
+                        )
+                    AnimatedVisibility(
+                        visible = hasFertInfo,
+                        enter = GardenMotion.softExpand(),
+                        exit = GardenMotion.softCollapse(),
+                    ) {
+                        if (activeFert != null) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = GardenColors.SurfaceMuted,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    if (activeFert.dilutionRatio.isNotBlank() || activeFert.tags.isNotEmpty()) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            if (activeFert.dilutionRatio.isNotBlank()) {
+                                                FertilizerTagPill(text = activeFert.dilutionRatio, accent = true)
+                                            }
+                                            activeFert.tags.forEach { tag ->
+                                                FertilizerTagPill(text = tag, accent = false)
+                                            }
+                                        }
+                                    }
+                                    if (activeFert.notes.isNotBlank()) {
+                                        Text(
+                                            text = activeFert.notes,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = GardenColors.TextMuted,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

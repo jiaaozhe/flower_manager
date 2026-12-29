@@ -299,20 +299,96 @@ class GardenDatabase(
     fun listFertilizers(): List<Fertilizer> = lock.read {
         val result = mutableListOf<Fertilizer>()
         requireDb().rawQuery("SELECT $FERTILIZER_COLUMNS FROM fertilizers ORDER BY createdAt DESC", null).use { c ->
-            while (c.moveToNext()) result += c.toFertilizer()
+            while (c.moveToNext()) result += c.toFertilizer(json)
         }
         result
     }
 
-    fun createFertilizer(name: String, photoPath: String?, createdAt: String): Fertilizer = lock.write {
+    fun getFertilizer(id: Long): Fertilizer? = lock.read {
+        getFertilizerLocked(requireDb(), id)
+    }
+
+    private fun getFertilizerLocked(database: SQLiteDatabase, id: Long): Fertilizer? {
+        database.rawQuery("SELECT $FERTILIZER_COLUMNS FROM fertilizers WHERE id = ?", arrayOf(id.toString())).use { c ->
+            return if (c.moveToFirst()) c.toFertilizer(json) else null
+        }
+    }
+
+    fun createFertilizer(
+        name: String,
+        photoPath: String?,
+        tags: List<String>,
+        dilutionRatio: String,
+        notes: String,
+        createdAt: String,
+    ): Fertilizer = lock.write {
         val database = requireDb()
+        val encodedTags = json.encodeToString(tags)
         val cv = ContentValues().apply {
             put("name", name)
             putNullableString("photoPath", photoPath)
+            put("tags", encodedTags)
+            put("dilutionRatio", dilutionRatio)
+            put("notes", notes)
             put("createdAt", createdAt)
         }
         val id = database.insertOrThrow("fertilizers", null, cv)
-        Fertilizer(id = id, name = name, photoPath = photoPath, createdAt = createdAt)
+        Fertilizer(
+            id = id,
+            name = name,
+            photoPath = photoPath,
+            tags = tags,
+            dilutionRatio = dilutionRatio,
+            notes = notes,
+            createdAt = createdAt,
+        )
+    }
+
+    fun updateFertilizer(
+        id: Long,
+        name: String,
+        photoPath: String?,
+        tags: List<String>,
+        dilutionRatio: String,
+        notes: String,
+    ): Fertilizer? = lock.write {
+        val database = requireDb()
+        val encodedTags = json.encodeToString(tags)
+        var updated: Fertilizer? = null
+        database.beginTransaction()
+        try {
+            val current = getFertilizerLocked(database, id)
+            if (current != null) {
+                val cv = ContentValues().apply {
+                    put("name", name)
+                    putNullableString("photoPath", photoPath)
+                    put("tags", encodedTags)
+                    put("dilutionRatio", dilutionRatio)
+                    put("notes", notes)
+                }
+                database.update("fertilizers", cv, "id = ?", arrayOf(id.toString()))
+                if (current.name != name) {
+                    val logUpdate = ContentValues().apply { put("fertilizerType", name) }
+                    database.update(
+                        "care_logs",
+                        logUpdate,
+                        "type = ? AND fertilizerType = ?",
+                        arrayOf(GardenConstants.CARE_FERTILIZE, current.name),
+                    )
+                }
+                updated = current.copy(
+                    name = name,
+                    photoPath = photoPath,
+                    tags = tags,
+                    dilutionRatio = dilutionRatio,
+                    notes = notes,
+                )
+            }
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+        updated
     }
 
     fun deleteFertilizer(id: Long): String? = lock.write {
@@ -421,7 +497,7 @@ class GardenDatabase(
                 "nextFertilizeDate, source, initialState, location, notes, coverPhotoId, createdAt, updatedAt"
         private const val CARE_LOG_COLUMNS = "id, plantId, type, date, notes, fertilizerType, createdAt"
         private const val PHOTO_COLUMNS = "id, plantId, filePath, caption, stage, takenAt, createdAt"
-        private const val FERTILIZER_COLUMNS = "id, name, photoPath, createdAt"
+        private const val FERTILIZER_COLUMNS = "id, name, photoPath, tags, dilutionRatio, notes, createdAt"
 
         private val REQUIRED_TABLES = listOf("plants", "care_logs", "photos", "fertilizers", "settings")
 
@@ -479,6 +555,9 @@ class GardenDatabase(
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL,
                     photoPath TEXT,
+                    tags TEXT,
+                    dilutionRatio TEXT,
+                    notes TEXT,
                     createdAt TEXT
                 )
                 """.trimIndent(),
@@ -493,6 +572,15 @@ class GardenDatabase(
 
             if (!hasColumn(database, "plants", "coverPhotoId")) {
                 throw IOException("数据库结构不兼容：缺少 plants.coverPhotoId 字段")
+            }
+            if (!hasColumn(database, "fertilizers", "tags")) {
+                database.execSQL("ALTER TABLE fertilizers ADD COLUMN tags TEXT")
+            }
+            if (!hasColumn(database, "fertilizers", "dilutionRatio")) {
+                database.execSQL("ALTER TABLE fertilizers ADD COLUMN dilutionRatio TEXT")
+            }
+            if (!hasColumn(database, "fertilizers", "notes")) {
+                database.execSQL("ALTER TABLE fertilizers ADD COLUMN notes TEXT")
             }
         }
 
@@ -591,11 +679,26 @@ class GardenDatabase(
             createdAt = optString(6),
         )
 
-        private fun Cursor.toFertilizer(): Fertilizer = Fertilizer(
-            id = getLong(0),
-            name = optString(1),
-            photoPath = nullableString(2),
-            createdAt = optString(3),
-        )
+        private fun Cursor.toFertilizer(json: Json): Fertilizer {
+            val rawTags = optString(3)
+            val parsedTags = if (rawTags.isBlank()) {
+                emptyList()
+            } else {
+                runCatching { json.decodeFromString<List<String>>(rawTags) }
+                    .getOrDefault(emptyList())
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+            }
+            return Fertilizer(
+                id = getLong(0),
+                name = optString(1),
+                photoPath = nullableString(2),
+                tags = parsedTags,
+                dilutionRatio = optString(4),
+                notes = optString(5),
+                createdAt = optString(6),
+            )
+        }
     }
 }

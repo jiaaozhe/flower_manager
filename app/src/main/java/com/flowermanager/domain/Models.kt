@@ -16,7 +16,8 @@ object GardenConstants {
     const val CARE_FERTILIZE = "fertilize"
 
     val DEFAULT_PHOTO_STAGES = listOf("刚买", "花苞", "盛开", "病害", "修剪后", "换盆")
-    val DEFAULT_FERTILIZER_TYPES = listOf("通用型复合肥", "开花肥", "营养液", "有机肥", "缓释肥")
+    val FERTILIZER_EFFECT_SUGGESTIONS = listOf("通用", "促花", "促叶", "促根", "缓释", "有机", "叶面肥", "调酸")
+    val FERTILIZER_RATIO_SUGGESTIONS = listOf("1:500", "1:1000", "1:2000", "直接撒施")
 
     const val WATER_INTERVAL_DAYS = 7L
     const val FERTILIZE_INTERVAL_DAYS = 30L
@@ -70,6 +71,9 @@ data class Fertilizer(
     val id: Long = 0L,
     val name: String,
     val photoPath: String? = null,
+    val tags: List<String> = emptyList(),
+    val dilutionRatio: String = "",
+    val notes: String = "",
     val createdAt: String = "",
 )
 

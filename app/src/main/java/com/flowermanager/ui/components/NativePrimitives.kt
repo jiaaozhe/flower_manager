@@ -108,6 +108,35 @@ fun FertilizeIcon(
 }
 
 /**
+ * 肥料标签胶囊：适宜比例使用克制的暖陶土语义色，作用标签使用浅鼠尾草中性底色。
+ */
+@Composable
+fun FertilizerTagPill(
+    text: String,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(6.dp),
+        color = if (accent) GardenColors.FertilizeSoft else GardenColors.SurfaceMuted,
+        border = BorderStroke(
+            width = 0.5.dp,
+            color = if (accent) GardenColors.FertilizeBorder else GardenColors.Border,
+        ),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (accent) GardenColors.Fertilize else GardenColors.TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+    }
+}
+
+/**
  * 二级/三级页面标准顶栏，保持与 v0.1 一致的暖雾纸白通透底色。
  */
 @OptIn(ExperimentalMaterial3Api::class)
