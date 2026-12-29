@@ -7,15 +7,15 @@ import androidx.compose.ui.graphics.Color
  * 保持与 Web 版一致的暖雾纸白背景、纯白卡片与正交领域语义色。
  */
 object GardenColors {
-    // 表面与文字
-    val Background = Color(0xFFF6F7F3)
+    // 表面与文字（iOS / HyperOS 原生浅灰雾底 + 纯白分组卡片）
+    val Background = Color(0xFFF3F4F0)
     val Surface = Color(0xFFFFFFFF)
-    val SurfaceMuted = Color(0xFFF1F3EE)
-    val SurfaceSecondary = Color(0xFFECEFE9)
-    val TextPrimary = Color(0xFF1F2A24)
-    val TextMuted = Color(0xFF5A6B62)
-    val Border = Color(0xFFE4E7DF)
-    val InputBorder = Color(0xFFD8D3C7)
+    val SurfaceMuted = Color(0xFFECEEE9)
+    val SurfaceSecondary = Color(0xFFE6E9E2)
+    val TextPrimary = Color(0xFF1A241E)
+    val TextMuted = Color(0xFF637269)
+    val Border = Color(0xFFE5E8E0)
+    val InputBorder = Color(0xFFD5D9CE)
 
     // 品牌主色：深林绿
     val Primary = Color(0xFF2D5F3F)
