@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,7 +46,6 @@ import com.flowermanager.ui.components.GroupFooterText
 import com.flowermanager.ui.components.GroupedSurface
 import com.flowermanager.ui.components.ListHairlineDivider
 import com.flowermanager.ui.components.NativeSubPageTopBar
-import com.flowermanager.ui.components.SwipeToDeleteRow
 import com.flowermanager.ui.theme.GardenColors
 import kotlinx.coroutines.launch
 
@@ -97,30 +98,39 @@ fun PhotoStagesScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(GardenColors.Background)
-                .padding(innerPadding)
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+                .padding(innerPadding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
                 GroupedSurface {
                     stages.forEachIndexed { index, stage ->
-                        SwipeToDeleteRow(
-                            enabled = stages.size > 1,
-                            onDelete = { deleteTarget = stage },
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 50.dp)
+                                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 50.dp)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stage,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = GardenColors.TextPrimary,
-                                )
+                            Text(
+                                text = stage,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = GardenColors.TextPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (stages.size > 1) {
+                                IconButton(
+                                    onClick = { deleteTarget = stage },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = "删除 $stage",
+                                        tint = GardenColors.TextMuted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                         if (index < stages.lastIndex) {
@@ -131,7 +141,7 @@ fun PhotoStagesScreen(
             }
 
             item {
-                GroupFooterText("左滑可删除标签，至少保留 1 个；已标注的照片不受影响。")
+                GroupFooterText("至少保留 1 个标签；删除后已标注的照片不受影响。")
             }
         }
     }

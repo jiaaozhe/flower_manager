@@ -2,8 +2,6 @@ package com.flowermanager.ui.screens.gallery
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -17,13 +15,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -32,38 +34,31 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.LocalFlorist
-import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,13 +68,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.flowermanager.AppContainer
 import com.flowermanager.domain.DateUtils
 import com.flowermanager.domain.GardenConstants
@@ -87,38 +81,48 @@ import com.flowermanager.domain.GardenSnapshot
 import com.flowermanager.domain.Plant
 import com.flowermanager.domain.healthStatusMeta
 import com.flowermanager.ui.components.CareLogDialog
+import com.flowermanager.ui.components.FertilizeIcon
+import com.flowermanager.ui.components.GardenMotion
 import com.flowermanager.ui.components.GardenPhoto
 import com.flowermanager.ui.components.GardenSkeleton
 import com.flowermanager.ui.components.GroupedSurface
 import com.flowermanager.ui.components.HealthBadge
-import com.flowermanager.ui.components.NativeLargeTopBar
+import com.flowermanager.ui.components.ListHairlineDivider
 import com.flowermanager.ui.theme.GardenColors
 import kotlinx.coroutines.launch
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+private enum class FilterSheetType { SPECIES, STATUS, MONTH }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GalleryScreen(
     container: AppContainer,
     snapshot: GardenSnapshot,
     onOpenPlant: (Long) -> Unit,
     onAddPlant: () -> Unit,
+    onBatchModeChange: (Boolean) -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     var searchQuery by remember { mutableStateOf("") }
     var speciesFilter by remember { mutableStateOf<String?>(null) }
     var statusFilter by remember { mutableStateOf<String?>(null) }
     var monthFilter by remember { mutableStateOf<String?>(null) }
-    var filterSheetOpen by remember { mutableStateOf(false) }
+    var activeFilterSheet by remember { mutableStateOf<FilterSheetType?>(null) }
 
     var batchMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var batchFertDialogOpen by remember { mutableStateOf(false) }
     var batchSubmitting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(batchMode) {
+        onBatchModeChange(batchMode)
+    }
 
     val knownSpecies = remember(snapshot.plants) { snapshot.knownSpecies() }
     val knownMonths = remember(snapshot.plants) {
@@ -128,8 +132,6 @@ fun GalleryScreen(
             .distinctBy { it.first }
             .sortedByDescending { it.first }
     }
-
-    val activeFilterCount = listOfNotNull(speciesFilter, statusFilter, monthFilter).size
 
     val filteredPlants = remember(snapshot.plants, searchQuery, speciesFilter, statusFilter, monthFilter) {
         val term = searchQuery.trim().lowercase()
@@ -166,376 +168,340 @@ fun GalleryScreen(
         exitBatchMode()
     }
 
-    Scaffold(
+    LazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Fixed(2),
         modifier = Modifier
             .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = GardenColors.Background,
-        topBar = {
-            if (batchMode) {
-                TopAppBar(
-                    title = {
+            .background(GardenColors.Background),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = statusTop + 16.dp,
+            bottom = navBottom + 168.dp,
+        ),
+        verticalItemSpacing = 12.dp,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(span = StaggeredGridItemSpan.FullLine) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text(
-                            text = "已选 ${visibleSelected.size} 盆",
-                            style = MaterialTheme.typography.titleLarge,
+                            text = "植物",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = GardenColors.TextPrimary,
+                        )
+                        if (snapshot.isLoaded && snapshot.plants.isNotEmpty()) {
+                            Text(
+                                text = filteredPlants.size.toString(),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = GardenColors.TextMuted,
+                                modifier = Modifier.padding(bottom = 2.dp),
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (batchMode) exitBatchMode() else batchMode = true
+                        },
+                    ) {
+                        Text(
+                            text = if (batchMode) "完成" else "批量养护",
+                            color = GardenColors.Primary,
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("搜索植物或品种") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = GardenColors.TextMuted,
                         )
                     },
-                    navigationIcon = {
-                        IconButton(onClick = { exitBatchMode() }) {
-                            Icon(Icons.Outlined.Close, contentDescription = "退出多选")
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedIds = if (allSelected) emptySet() else visibleIdSet
-                            },
-                        ) {
-                            Text(
-                                text = if (allSelected) "取消全选" else "全选",
-                                color = GardenColors.Primary,
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = GardenColors.Surface,
-                        titleContentColor = GardenColors.TextPrimary,
-                    ),
-                )
-            } else {
-                NativeLargeTopBar(
-                    title = "植物",
-                    subtitleCount = if (snapshot.isLoaded) filteredPlants.size else null,
-                    scrollBehavior = scrollBehavior,
-                    actions = {
-                        if (snapshot.plants.isNotEmpty()) {
-                            IconButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    batchMode = true
-                                },
-                            ) {
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Checklist,
-                                    contentDescription = "批量养护",
-                                    tint = GardenColors.TextPrimary,
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "清空",
+                                    tint = GardenColors.TextMuted,
                                 )
                             }
-                            IconButton(onClick = { filterSheetOpen = true }) {
-                                Box {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Tune,
-                                        contentDescription = "筛选",
-                                        tint = if (activeFilterCount > 0) GardenColors.Primary else GardenColors.TextPrimary,
-                                    )
-                                    if (activeFilterCount > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(GardenColors.Primary),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        IconButton(onClick = onAddPlant) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = "添加植物",
-                                tint = GardenColors.Primary,
-                            )
                         }
                     },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = GardenColors.Surface,
+                        unfocusedContainerColor = GardenColors.Surface,
+                        focusedBorderColor = GardenColors.Primary,
+                        unfocusedBorderColor = GardenColors.Border,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
-        },
-        bottomBar = {
-            AnimatedVisibility(
-                visible = batchMode,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
-            ) {
-                Surface(
-                    color = GardenColors.Surface,
-                    tonalElevation = 0.dp,
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = speciesFilter != null,
+                            onClick = { activeFilterSheet = FilterSheetType.SPECIES },
+                            label = { Text(speciesFilter ?: "品种") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = GardenColors.PrimarySoft,
+                                selectedLabelColor = GardenColors.Primary,
+                            ),
+                        )
+                    }
+
+                    item {
+                        FilterChip(
+                            selected = statusFilter != null,
+                            onClick = { activeFilterSheet = FilterSheetType.STATUS },
+                            label = { Text(statusFilter ?: "状态") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = GardenColors.PrimarySoft,
+                                selectedLabelColor = GardenColors.Primary,
+                            ),
+                        )
+                    }
+
+                    if (knownMonths.isNotEmpty()) {
+                        item {
+                            val monthLabel = knownMonths.firstOrNull { it.first == monthFilter }?.second
+                            FilterChip(
+                                selected = monthFilter != null,
+                                onClick = { activeFilterSheet = FilterSheetType.MONTH },
+                                label = { Text(monthLabel ?: "月份") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = GardenColors.PrimarySoft,
+                                    selectedLabelColor = GardenColors.Primary,
+                                ),
+                            )
+                        }
+                    }
+
+                    if (speciesFilter != null || statusFilter != null || monthFilter != null) {
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    speciesFilter = null
+                                    statusFilter = null
+                                    monthFilter = null
+                                },
+                                label = { Text("清除") },
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = batchMode,
+                    enter = GardenMotion.softExpand(),
+                    exit = GardenMotion.softCollapse(),
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        HorizontalDivider(thickness = 0.5.dp, color = GardenColors.Border)
+                    GroupedSurface {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedIds = if (allSelected) emptySet() else visibleIdSet
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Button(
-                                onClick = {
-                                    if (visibleSelected.isEmpty() || batchSubmitting) return@Button
-                                    batchSubmitting = true
-                                    scope.launch {
-                                        runCatching {
-                                            container.repository.logCare(
-                                                plantIds = visibleSelected.toList(),
-                                                careType = GardenConstants.CARE_WATER,
-                                            )
-                                        }.onSuccess {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onMessage("已记录 ${visibleSelected.size} 盆浇水")
-                                            exitBatchMode()
-                                        }.onFailure {
-                                            onMessage(it.message ?: "操作失败")
-                                        }
-                                        batchSubmitting = false
-                                    }
-                                },
-                                enabled = visibleSelected.isNotEmpty() && !batchSubmitting,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = GardenColors.Water,
-                                    contentColor = Color.White,
-                                ),
-                            ) {
-                                Icon(Icons.Outlined.WaterDrop, null, modifier = Modifier.size(16.dp))
-                                Text(" 浇水 (${visibleSelected.size})")
-                            }
-                            Button(
-                                onClick = { batchFertDialogOpen = true },
-                                enabled = visibleSelected.isNotEmpty() && !batchSubmitting,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = GardenColors.Fertilize,
-                                    contentColor = Color.White,
-                                ),
-                            ) {
-                                Icon(Icons.Outlined.Science, null, modifier = Modifier.size(16.dp))
-                                Text(" 施肥 (${visibleSelected.size})")
-                            }
-                        }
-                    }
-                }
-            }
-        },
-    ) { innerPadding ->
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(2),
-            modifier = Modifier
-                .fillMaxSize()
-                .background(GardenColors.Background)
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
-            verticalItemSpacing = 12.dp,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (snapshot.plants.isNotEmpty()) {
-                item(span = StaggeredGridItemSpan.FullLine) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // Slim native pill search bar (no heavy 56dp web outline)
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            color = GardenColors.SurfaceMuted,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Search,
-                                    contentDescription = null,
-                                    tint = GardenColors.TextMuted,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Box(
-                                    modifier = Modifier.weight(1f),
-                                    contentAlignment = Alignment.CenterStart,
-                                ) {
-                                    if (searchQuery.isEmpty()) {
-                                        Text(
-                                            text = "搜索植物、品种或位置",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = GardenColors.TextMuted.copy(alpha = 0.7f),
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    BasicTextField(
-                                        value = searchQuery,
-                                        onValueChange = { searchQuery = it },
-                                        singleLine = true,
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                            color = GardenColors.TextPrimary,
-                                        ),
-                                        cursorBrush = SolidColor(GardenColors.Primary),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = { searchQuery = "" },
-                                        modifier = Modifier.size(24.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Close,
-                                            contentDescription = "清空",
-                                            tint = GardenColors.TextMuted,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (activeFilterCount > 0) {
-                            val monthLabel = knownMonths.firstOrNull { it.first == monthFilter }?.second
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (speciesFilter != null) {
-                                    item {
-                                        InputChip(
-                                            selected = true,
-                                            onClick = { speciesFilter = null },
-                                            label = { Text(speciesFilter!!) },
-                                            trailingIcon = {
-                                                Icon(Icons.Outlined.Close, null, modifier = Modifier.size(14.dp))
-                                            },
-                                        )
-                                    }
-                                }
-                                if (statusFilter != null) {
-                                    item {
-                                        InputChip(
-                                            selected = true,
-                                            onClick = { statusFilter = null },
-                                            label = { Text(statusFilter!!) },
-                                            trailingIcon = {
-                                                Icon(Icons.Outlined.Close, null, modifier = Modifier.size(14.dp))
-                                            },
-                                        )
-                                    }
-                                }
-                                if (monthLabel != null) {
-                                    item {
-                                        InputChip(
-                                            selected = true,
-                                            onClick = { monthFilter = null },
-                                            label = { Text(monthLabel) },
-                                            trailingIcon = {
-                                                Icon(Icons.Outlined.Close, null, modifier = Modifier.size(14.dp))
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (!snapshot.isLoaded) {
-                items(4) { idx ->
-                    GardenSkeleton(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (idx % 2 == 0) 240.dp else 200.dp),
-                        shape = RoundedCornerShape(14.dp),
-                    )
-                }
-            } else if (snapshot.plants.isEmpty()) {
-                item(span = StaggeredGridItemSpan.FullLine) {
-                    GroupedSurface(contentPadding = 24.dp) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text("还没有植物", style = MaterialTheme.typography.titleMedium)
-                            Button(onClick = onAddPlant) { Text("添加植物") }
-                        }
-                    }
-                }
-            } else if (filteredPlants.isEmpty()) {
-                item(span = StaggeredGridItemSpan.FullLine) {
-                    GroupedSurface(contentPadding = 24.dp) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "没有匹配的植物",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = GardenColors.TextMuted,
-                            )
-                            if (activeFilterCount > 0 || searchQuery.isNotBlank()) {
-                                TextButton(
-                                    onClick = {
-                                        searchQuery = ""
-                                        speciesFilter = null
-                                        statusFilter = null
-                                        monthFilter = null
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = allSelected,
+                                    onCheckedChange = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedIds = if (allSelected) emptySet() else visibleIdSet
                                     },
+                                )
+                                Text(
+                                    text = "已选 ${visibleSelected.size} 盆",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = GardenColors.TextPrimary,
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        if (visibleSelected.isEmpty() || batchSubmitting) return@Button
+                                        batchSubmitting = true
+                                        scope.launch {
+                                            runCatching {
+                                                container.repository.logCare(
+                                                    plantIds = visibleSelected.toList(),
+                                                    careType = GardenConstants.CARE_WATER,
+                                                )
+                                            }.onSuccess {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onMessage("已记录 ${visibleSelected.size} 盆浇水")
+                                                exitBatchMode()
+                                            }.onFailure {
+                                                onMessage(it.message ?: "操作失败")
+                                            }
+                                            batchSubmitting = false
+                                        }
+                                    },
+                                    enabled = visibleSelected.isNotEmpty() && !batchSubmitting,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = GardenColors.Water,
+                                        contentColor = Color.White,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
-                                    Text("清除筛选", color = GardenColors.Primary)
+                                    Icon(Icons.Outlined.WaterDrop, null, modifier = Modifier.size(14.dp))
+                                    Text(" 浇水", style = MaterialTheme.typography.labelMedium)
+                                }
+                                Button(
+                                    onClick = { batchFertDialogOpen = true },
+                                    enabled = visibleSelected.isNotEmpty() && !batchSubmitting,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = GardenColors.Fertilize,
+                                        contentColor = Color.White,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    FertilizeIcon(fontSize = 13.sp)
+                                    Text(" 施肥", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
                     }
                 }
-            } else {
-                items(filteredPlants, key = { it.id }) { plant ->
-                    val coverPath = snapshot.coverPhotoFor(plant.id)?.filePath
-                    val coverFile = if (snapshot.hasImage(coverPath)) {
-                        container.mediaStore.resolveImageFile(coverPath)
-                    } else {
-                        null
-                    }
-                    val aspectRatio = snapshot.aspectRatioFor(coverPath)
-                    val lastWater = snapshot.lastCareLog(plant.id, GardenConstants.CARE_WATER)
-                    val lastFert = snapshot.lastCareLog(plant.id, GardenConstants.CARE_FERTILIZE)
-                    val isSelected = plant.id in visibleSelected
+            }
+        }
 
-                    PlantMasonryCard(
-                        plant = plant,
-                        coverFile = coverFile,
-                        aspectRatio = aspectRatio,
-                        lastWaterDate = lastWater?.date,
-                        lastFertDate = lastFert?.date,
-                        batchMode = batchMode,
-                        selected = isSelected,
-                        onClick = {
-                            if (batchMode) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedIds = if (isSelected) selectedIds - plant.id else selectedIds + plant.id
-                            } else {
-                                onOpenPlant(plant.id)
-                            }
-                        },
-                        onLongClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            batchMode = true
-                            selectedIds = selectedIds + plant.id
-                        },
-                    )
+        if (!snapshot.isLoaded) {
+            items(4) { idx ->
+                GardenSkeleton(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (idx % 2 == 0) 240.dp else 200.dp),
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+        } else if (snapshot.plants.isEmpty()) {
+            item(span = StaggeredGridItemSpan.FullLine) {
+                GroupedSurface(contentPadding = 24.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("还没有植物", style = MaterialTheme.typography.titleMedium)
+                        Button(onClick = onAddPlant) { Text("添加植物") }
+                    }
                 }
+            }
+        } else if (filteredPlants.isEmpty()) {
+            item(span = StaggeredGridItemSpan.FullLine) {
+                GroupedSurface(contentPadding = 24.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "没有匹配的植物",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = GardenColors.TextMuted,
+                        )
+                        if (speciesFilter != null || statusFilter != null || monthFilter != null || searchQuery.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    speciesFilter = null
+                                    statusFilter = null
+                                    monthFilter = null
+                                },
+                            ) {
+                                Text("清除筛选", color = GardenColors.Primary)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            items(filteredPlants, key = { it.id }) { plant ->
+                val coverPath = snapshot.coverPhotoFor(plant.id)?.filePath
+                val coverFile = if (snapshot.hasImage(coverPath)) {
+                    container.mediaStore.resolveImageFile(coverPath)
+                } else {
+                    null
+                }
+                val aspectRatio = snapshot.aspectRatioFor(coverPath)
+                val lastWater = snapshot.lastCareLog(plant.id, GardenConstants.CARE_WATER)
+                val lastFert = snapshot.lastCareLog(plant.id, GardenConstants.CARE_FERTILIZE)
+                val isSelected = plant.id in visibleSelected
+
+                PlantMasonryCard(
+                    plant = plant,
+                    coverFile = coverFile,
+                    aspectRatio = aspectRatio,
+                    lastWaterDate = lastWater?.date,
+                    lastFertDate = lastFert?.date,
+                    batchMode = batchMode,
+                    selected = isSelected,
+                    onClick = {
+                        if (batchMode) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectedIds = if (isSelected) selectedIds - plant.id else selectedIds + plant.id
+                        } else {
+                            onOpenPlant(plant.id)
+                        }
+                    },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        batchMode = true
+                        selectedIds = selectedIds + plant.id
+                    },
+                )
             }
         }
     }
 
-    // Native Filter BottomSheet (replaces desktop DropdownMenus)
-    if (filterSheetOpen) {
+    // Native single-level option bottom sheet for filter chips
+    val sheetType = activeFilterSheet
+    if (sheetType != null) {
+        val (title, options, currentSelected) = when (sheetType) {
+            FilterSheetType.SPECIES -> Triple(
+                "按品种筛选",
+                listOf<Pair<String?, String>>(null to "全部品种") + knownSpecies.map { it to it },
+                speciesFilter,
+            )
+            FilterSheetType.STATUS -> Triple(
+                "按状态筛选",
+                listOf<Pair<String?, String>>(null to "全部状态") +
+                    (GardenConstants.HEALTH_STATUSES + "缺水").map { it to it },
+                statusFilter,
+            )
+            FilterSheetType.MONTH -> Triple(
+                "按购入月份筛选",
+                listOf<Pair<String?, String>>(null to "全部月份") + knownMonths,
+                monthFilter,
+            )
+        }
+
         ModalBottomSheet(
-            onDismissRequest = { filterSheetOpen = false },
+            onDismissRequest = { activeFilterSheet = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = GardenColors.Surface,
         ) {
@@ -545,131 +511,55 @@ fun GalleryScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("筛选", style = MaterialTheme.typography.titleLarge)
-                    if (activeFilterCount > 0) {
-                        TextButton(
-                            onClick = {
-                                speciesFilter = null
-                                statusFilter = null
-                                monthFilter = null
-                            },
-                        ) {
-                            Text("重置", color = GardenColors.TextMuted)
-                        }
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("状态", style = MaterialTheme.typography.labelMedium, color = GardenColors.TextMuted)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        (GardenConstants.HEALTH_STATUSES + "缺水").forEach { st ->
-                            FilterChip(
-                                selected = statusFilter == st,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    statusFilter = if (statusFilter == st) null else st
-                                },
-                                label = { Text(st) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = GardenColors.PrimarySoft,
-                                    selectedLabelColor = GardenColors.Primary,
-                                ),
-                            )
-                        }
-                    }
-                }
-
-                if (knownSpecies.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("品种", style = MaterialTheme.typography.labelMedium, color = GardenColors.TextMuted)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            knownSpecies.forEach { sp ->
-                                FilterChip(
-                                    selected = speciesFilter == sp,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        speciesFilter = if (speciesFilter == sp) null else sp
-                                    },
-                                    label = { Text(sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = GardenColors.PrimarySoft,
-                                        selectedLabelColor = GardenColors.Primary,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (knownMonths.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("购入月份", style = MaterialTheme.typography.labelMedium, color = GardenColors.TextMuted)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            knownMonths.forEach { (key, label) ->
-                                FilterChip(
-                                    selected = monthFilter == key,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        monthFilter = if (monthFilter == key) null else key
-                                    },
-                                    label = { Text(label) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = GardenColors.PrimarySoft,
-                                        selectedLabelColor = GardenColors.Primary,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (activeFilterCount > 0) {
-                        OutlinedButton(
-                            onClick = {
-                                speciesFilter = null
-                                statusFilter = null
-                                monthFilter = null
-                                filterSheetOpen = false
-                            },
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = GardenColors.TextPrimary,
+                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    options.forEachIndexed { idx, (value, label) ->
+                        val active = value == currentSelected
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp),
-                            shape = RoundedCornerShape(12.dp),
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    when (sheetType) {
+                                        FilterSheetType.SPECIES -> speciesFilter = value
+                                        FilterSheetType.STATUS -> statusFilter = value
+                                        FilterSheetType.MONTH -> monthFilter = value
+                                    }
+                                    activeFilterSheet = null
+                                }
+                                .padding(horizontal = 6.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("全部显示")
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                ),
+                                color = if (active) GardenColors.Primary else GardenColors.TextPrimary,
+                            )
+                            if (active) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "已选",
+                                    tint = GardenColors.Primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        if (idx < options.lastIndex) {
+                            ListHairlineDivider(startIndent = 6.dp)
                         }
                     }
-                    Button(
-                        onClick = { filterSheetOpen = false },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text("查看结果 (${filteredPlants.size})")
-                    }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
             }
         }
     }
@@ -761,6 +651,7 @@ private fun PlantMasonryCard(
                     )
                 }
 
+                // Badges are for exceptions: 健康植物不贴绿标，缺水/虚弱/休眠自动高亮
                 HealthBadge(
                     plant = plant,
                     overlay = true,
@@ -823,51 +714,46 @@ private fun PlantMasonryCard(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         if (waterText != null) {
-                            CareStamp(
-                                icon = Icons.Outlined.WaterDrop,
-                                tint = GardenColors.Water,
-                                contentDescription = "上次浇水",
-                                text = waterText,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.WaterDrop,
+                                    contentDescription = "上次浇水",
+                                    tint = GardenColors.Water,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = waterText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GardenColors.TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                         if (fertText != null) {
-                            CareStamp(
-                                icon = Icons.Outlined.Science,
-                                tint = GardenColors.Fertilize,
-                                contentDescription = "上次施肥",
-                                text = fertText,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                FertilizeIcon(
+                                    fontSize = 11.sp,
+                                    contentDescription = "上次施肥",
+                                )
+                                Text(
+                                    text = fertText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GardenColors.TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun CareStamp(
-    icon: ImageVector,
-    tint: Color,
-    contentDescription: String,
-    text: String,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(13.dp),
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = GardenColors.TextMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

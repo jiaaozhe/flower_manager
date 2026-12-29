@@ -7,12 +7,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,9 +32,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -41,7 +43,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -55,7 +56,6 @@ import com.flowermanager.domain.GardenSnapshot
 import com.flowermanager.ui.components.GroupFooterText
 import com.flowermanager.ui.components.GroupedSurface
 import com.flowermanager.ui.components.ListHairlineDivider
-import com.flowermanager.ui.components.NativeLargeTopBar
 import com.flowermanager.ui.components.NativeNavRow
 import com.flowermanager.ui.components.SectionHeader
 import com.flowermanager.ui.theme.GardenColors
@@ -79,7 +79,8 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val prefs by container.prefsStore.preferencesFlow.collectAsState(initial = AppPreferences())
     val availableUpdate by container.updateManager.availableUpdate.collectAsState()
 
@@ -151,126 +152,117 @@ fun SettingsScreen(
         "已关闭"
     }
 
-    Scaffold(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = GardenColors.Background,
-        topBar = {
-            NativeLargeTopBar(
-                title = "设置",
-                scrollBehavior = scrollBehavior,
+            .background(GardenColors.Background),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = statusTop + 16.dp,
+            bottom = navBottom + 104.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        item {
+            Text(
+                text = "设置",
+                style = MaterialTheme.typography.headlineMedium,
+                color = GardenColors.TextPrimary,
             )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(GardenColors.Background)
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader("数据与养护")
-                    GroupedSurface {
-                        NativeNavRow(
-                            title = "WebDAV 备份",
-                            leadingIcon = Icons.Outlined.CloudUpload,
-                            iconTint = GardenColors.Water,
-                            iconBg = GardenColors.WaterSoft,
-                            value = webDavValue,
-                            valueColor = webDavValueColor,
-                            onClick = onOpenWebDav,
-                        )
-                        ListHairlineDivider(startIndent = 58.dp)
-                        NativeNavRow(
-                            title = "养护提醒",
-                            leadingIcon = Icons.Outlined.Notifications,
-                            iconTint = GardenColors.Fertilize,
-                            iconBg = GardenColors.FertilizeSoft,
-                            value = reminderValue,
-                            onClick = onOpenReminder,
-                        )
-                        ListHairlineDivider(startIndent = 58.dp)
-                        NativeNavRow(
-                            title = "照片阶段标签",
-                            leadingIcon = Icons.AutoMirrored.Outlined.Label,
-                            iconTint = GardenColors.Primary,
-                            iconBg = GardenColors.PrimarySoft,
-                            value = "${snapshot.settings.photoStages.size} 个",
-                            onClick = onOpenPhotoStages,
-                        )
-                    }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader("数据与养护")
+                GroupedSurface {
+                    NativeNavRow(
+                        title = "WebDAV 备份",
+                        leadingIcon = Icons.Outlined.CloudUpload,
+                        value = webDavValue,
+                        valueColor = webDavValueColor,
+                        onClick = onOpenWebDav,
+                    )
+                    ListHairlineDivider(startIndent = 48.dp)
+                    NativeNavRow(
+                        title = "养护提醒",
+                        leadingIcon = Icons.Outlined.Notifications,
+                        value = reminderValue,
+                        onClick = onOpenReminder,
+                    )
+                    ListHairlineDivider(startIndent = 48.dp)
+                    NativeNavRow(
+                        title = "照片阶段标签",
+                        leadingIcon = Icons.AutoMirrored.Outlined.Label,
+                        value = "${snapshot.settings.photoStages.size} 个",
+                        onClick = onOpenPhotoStages,
+                    )
                 }
             }
+        }
 
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader("应用")
-                    GroupedSurface {
-                        NativeNavRow(
-                            title = "检查更新",
-                            leadingIcon = Icons.Outlined.SystemUpdate,
-                            iconTint = GardenColors.Primary,
-                            iconBg = GardenColors.PrimarySoft,
-                            showBadgeDot = availableUpdate != null && !checkingUpdate,
-                            value = if (availableUpdate != null) {
-                                "新版本 v${availableUpdate!!.versionName}"
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader("应用")
+                GroupedSurface {
+                    NativeNavRow(
+                        title = "检查更新",
+                        leadingIcon = Icons.Outlined.SystemUpdate,
+                        showBadgeDot = availableUpdate != null && !checkingUpdate,
+                        value = if (availableUpdate != null) {
+                            "新版本 v${availableUpdate!!.versionName}"
+                        } else {
+                            "v${BuildConfig.VERSION_NAME}"
+                        },
+                        valueColor = if (availableUpdate != null) {
+                            GardenColors.Primary
+                        } else {
+                            GardenColors.TextMuted
+                        },
+                        enabled = !checkingUpdate,
+                        trailing = if (checkingUpdate) {
+                            {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = GardenColors.Primary,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            val cached = availableUpdate
+                            if (cached != null) {
+                                openUpdateSheet(cached)
                             } else {
-                                "v${BuildConfig.VERSION_NAME}"
-                            },
-                            valueColor = if (availableUpdate != null) {
-                                GardenColors.Primary
-                            } else {
-                                GardenColors.TextMuted
-                            },
-                            enabled = !checkingUpdate,
-                            trailing = if (checkingUpdate) {
-                                {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = GardenColors.Primary,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            onClick = {
-                                val cached = availableUpdate
-                                if (cached != null) {
-                                    openUpdateSheet(cached)
-                                } else {
-                                    checkingUpdate = true
-                                    scope.launch {
-                                        runCatching { container.updateManager.checkForUpdate() }
-                                            .onSuccess { result ->
-                                                when (result) {
-                                                    UpdateCheckResult.UpToDate ->
-                                                        onMessage("已是最新版本 (v${BuildConfig.VERSION_NAME})")
-                                                    is UpdateCheckResult.UpdateAvailable ->
-                                                        openUpdateSheet(result.info)
-                                                }
-                                            }.onFailure { err ->
-                                                onMessage(err.message ?: "检查更新失败")
+                                checkingUpdate = true
+                                scope.launch {
+                                    runCatching { container.updateManager.checkForUpdate() }
+                                        .onSuccess { result ->
+                                            when (result) {
+                                                UpdateCheckResult.UpToDate ->
+                                                    onMessage("已是最新版本 (v${BuildConfig.VERSION_NAME})")
+                                                is UpdateCheckResult.UpdateAvailable ->
+                                                    openUpdateSheet(result.info)
                                             }
-                                        checkingUpdate = false
-                                    }
+                                        }.onFailure { err ->
+                                            onMessage(err.message ?: "检查更新失败")
+                                        }
+                                    checkingUpdate = false
                                 }
-                            },
-                        )
-                    }
+                            }
+                        },
+                    )
                 }
             }
+        }
 
-            item {
-                GroupFooterText(
-                    text = "花卉管家 · ${snapshot.plants.size} 植物 · ${snapshot.careLogs.size} 记录 · ${snapshot.photos.size} 照片 · ${snapshot.fertilizers.size} 肥料",
-                    textAlign = TextAlign.Center,
-                )
-            }
+        item {
+            GroupFooterText(
+                text = "花卉管家 · ${snapshot.plants.size} 植物 · ${snapshot.careLogs.size} 记录 · ${snapshot.photos.size} 照片 · ${snapshot.fertilizers.size} 肥料",
+                textAlign = TextAlign.Center,
+            )
         }
     }
 

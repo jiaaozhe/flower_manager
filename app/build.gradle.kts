@@ -31,11 +31,11 @@ val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
 val resolvedVersionName = providers.gradleProperty("VERSION_NAME").orNull
     ?.takeIf { it.isNotBlank() }
     ?: System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() }
-    ?: "0.2.0"
+    ?: "0.2.1"
 
 val resolvedVersionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull()
     ?: System.getenv("VERSION_CODE")?.toIntOrNull()
-    ?: 200
+    ?: 201
 
 android {
     namespace = "com.flowermanager"

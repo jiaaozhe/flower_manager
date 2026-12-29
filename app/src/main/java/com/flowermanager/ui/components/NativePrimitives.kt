@@ -1,5 +1,13 @@
 package com.flowermanager.ui.components
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,22 +30,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,66 +50,65 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.flowermanager.ui.theme.GardenColors
 
+const val FERTILIZE_EMOJI = "💩"
+
 /**
- * 原生 iOS / HyperOS 风格的折叠大标题顶栏，向上滑动自动收起吸顶。
+ * 统一柔和动效参数：采用 Emphasized Decelerate 缓动与短位移淡入淡出，避免生硬弹跳与突变。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+object GardenMotion {
+    val SoftDecelerate = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val SoftStandard = CubicBezierEasing(0.3f, 0f, 0.2f, 1f)
+
+    const val TAB_FADE_MS = 160
+    const val PAGE_ENTER_MS = 280
+    const val PAGE_EXIT_MS = 230
+    const val EXPAND_MS = 220
+    const val COLLAPSE_MS = 180
+
+    fun softExpand(): EnterTransition =
+        expandVertically(tween(EXPAND_MS, easing = SoftDecelerate)) +
+            fadeIn(tween(EXPAND_MS, easing = SoftDecelerate))
+
+    fun softCollapse(): ExitTransition =
+        shrinkVertically(tween(COLLAPSE_MS, easing = SoftStandard)) +
+            fadeOut(tween(COLLAPSE_MS, easing = SoftStandard))
+}
+
+/**
+ * 施肥语义图标（统一使用 💩，保持基线居中与清晰无障碍语义）。
+ */
 @Composable
-fun NativeLargeTopBar(
-    title: String,
-    scrollBehavior: TopAppBarScrollBehavior,
-    subtitleCount: Int? = null,
-    actions: @Composable RowScope.() -> Unit = {},
+fun FertilizeIcon(
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 14.sp,
+    contentDescription: String? = null,
 ) {
-    val collapsed = scrollBehavior.state.collapsedFraction > 0.55f
-    LargeTopAppBar(
-        title = {
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = if (collapsed) {
-                        MaterialTheme.typography.titleLarge
-                    } else {
-                        MaterialTheme.typography.headlineLarge
-                    },
-                    color = GardenColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (subtitleCount != null && subtitleCount > 0 && !collapsed) {
-                    Text(
-                        text = subtitleCount.toString(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = GardenColors.TextMuted,
-                        modifier = Modifier.padding(bottom = 2.dp),
-                    )
-                }
-            }
+    Text(
+        text = FERTILIZE_EMOJI,
+        fontSize = fontSize,
+        lineHeight = fontSize,
+        modifier = if (contentDescription != null) {
+            modifier.semantics { this.contentDescription = contentDescription }
+        } else {
+            modifier
         },
-        actions = actions,
-        scrollBehavior = scrollBehavior,
-        colors = TopAppBarDefaults.largeTopAppBarColors(
-            containerColor = GardenColors.Background,
-            scrolledContainerColor = GardenColors.Surface,
-            titleContentColor = GardenColors.TextPrimary,
-            actionIconContentColor = GardenColors.TextPrimary,
-        ),
     )
 }
 
 /**
- * 二级/三级页面标准顶栏，支持滚动吸顶变白与可选右侧操作区。
+ * 二级/三级页面标准顶栏，保持与 v0.1 一致的暖雾纸白通透底色。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -141,7 +143,7 @@ fun NativeSubPageTopBar(
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = GardenColors.Background,
-            scrolledContainerColor = GardenColors.Surface,
+            scrolledContainerColor = GardenColors.Background,
             titleContentColor = GardenColors.TextPrimary,
             navigationIconContentColor = GardenColors.TextPrimary,
             actionIconContentColor = GardenColors.Primary,
@@ -150,7 +152,7 @@ fun NativeSubPageTopBar(
 }
 
 /**
- * 原生设置/菜单入口行：图标底色块 + 标题 + 可选副标题 + 右侧状态摘要 + 箭头，整行可点。
+ * 分组导航入口行：克制的线性图标 + 标题 + 可选副标题 + 右侧状态摘要 + 箭头，整行可点。
  */
 @Composable
 fun NativeNavRow(
@@ -161,8 +163,7 @@ fun NativeNavRow(
     value: String? = null,
     valueColor: Color = GardenColors.TextMuted,
     leadingIcon: ImageVector? = null,
-    iconTint: Color = GardenColors.Primary,
-    iconBg: Color = GardenColors.PrimarySoft,
+    iconTint: Color = GardenColors.TextMuted,
     showChevron: Boolean = true,
     showBadgeDot: Boolean = false,
     enabled: Boolean = true,
@@ -178,20 +179,12 @@ fun NativeNavRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (leadingIcon != null) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(17.dp),
-                )
-            }
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = if (enabled) iconTint else GardenColors.TextMuted.copy(alpha = 0.5f),
+                modifier = Modifier.size(20.dp),
+            )
         }
 
         Column(
@@ -315,7 +308,7 @@ fun NativeSwitchRow(
 }
 
 /**
- * 原生 iOS / HyperOS 胶囊分段选择器，自带触觉反馈。
+ * 分组胶囊分段选择器，自带触觉反馈。
  */
 @Composable
 fun <T> NativeSegmentedControl(
@@ -373,7 +366,7 @@ fun <T> NativeSegmentedControl(
 }
 
 /**
- * 原生无框分组表单输入行（参考 iOS 通讯录 / HyperOS 日历表单），告别 56dp 厚框堆叠。
+ * 原生无框分组表单输入行。
  */
 @Composable
 fun NativeInlineInputRow(
@@ -454,71 +447,7 @@ fun NativeInlineInputRow(
 }
 
 /**
- * 原生左滑删除行容器：默认触发确认回调并自动回弹，也可设 immediate = true 直接删除。
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SwipeToDeleteRow(
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    immediate: Boolean = false,
-    content: @Composable () -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { target ->
-            if (target == SwipeToDismissBoxValue.EndToStart) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onDelete()
-                immediate
-            } else {
-                false
-            }
-        },
-    )
-
-    SwipeToDismissBox(
-        state = dismissState,
-        modifier = modifier,
-        enableDismissFromStartToEnd = false,
-        enableDismissFromEndToStart = enabled,
-        backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(GardenColors.Destructive)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = "删除",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = "删除",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                    )
-                }
-            }
-        },
-        content = {
-            Box(modifier = Modifier.background(GardenColors.Surface)) {
-                content()
-            }
-        },
-    )
-}
-
-/**
- * 分组下方轻量说明文案（类似 iOS Settings Group Footer）。
+ * 分组下方轻量说明文案。
  */
 @Composable
 fun GroupFooterText(

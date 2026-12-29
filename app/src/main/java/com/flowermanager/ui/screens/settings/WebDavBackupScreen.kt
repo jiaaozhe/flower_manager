@@ -1,9 +1,9 @@
 package com.flowermanager.ui.screens.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,14 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,7 +42,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -58,8 +56,8 @@ import com.flowermanager.data.prefs.SCHEDULE_DAILY
 import com.flowermanager.data.prefs.SCHEDULE_WEEKLY
 import com.flowermanager.data.prefs.WebDavConfig
 import com.flowermanager.ui.components.ConfirmDialog
+import com.flowermanager.ui.components.GardenMotion
 import com.flowermanager.ui.components.GardenSkeleton
-import com.flowermanager.ui.components.GroupFooterText
 import com.flowermanager.ui.components.GroupedSurface
 import com.flowermanager.ui.components.ListHairlineDivider
 import com.flowermanager.ui.components.NativeNavRow
@@ -67,7 +65,6 @@ import com.flowermanager.ui.components.NativeSegmentedControl
 import com.flowermanager.ui.components.NativeSubPageTopBar
 import com.flowermanager.ui.components.NativeSwitchRow
 import com.flowermanager.ui.components.SectionHeader
-import com.flowermanager.ui.components.SwipeToDeleteRow
 import com.flowermanager.ui.theme.GardenColors
 import kotlinx.coroutines.launch
 import java.net.URI
@@ -146,10 +143,9 @@ fun WebDavBackupScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(GardenColors.Background)
-                .padding(innerPadding)
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .padding(innerPadding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             if (!configured) {
                 item {
@@ -159,20 +155,6 @@ fun WebDavBackupScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(GardenColors.WaterSoft),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CloudUpload,
-                                    contentDescription = null,
-                                    tint = GardenColors.Water,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
                             Text(
                                 text = "尚未配置 WebDAV",
                                 style = MaterialTheme.typography.titleMedium,
@@ -183,7 +165,7 @@ fun WebDavBackupScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = GardenColors.TextMuted,
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(2.dp))
                             Button(
                                 onClick = onOpenConfig,
                                 modifier = Modifier
@@ -291,80 +273,86 @@ fun WebDavBackupScreen(
                                 persistConfig(config.copy(autoBackup = enabled))
                             },
                         )
-                        if (config.autoBackup) {
-                            ListHairlineDivider()
-                            Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            ) {
-                                NativeSegmentedControl(
-                                    options = listOf(
-                                        SCHEDULE_DAILY to "每天",
-                                        SCHEDULE_WEEKLY to "每周日",
-                                    ),
-                                    selected = config.schedule,
-                                    onSelect = { next ->
-                                        persistConfig(config.copy(schedule = next))
-                                    },
-                                )
-                            }
-                            ListHairlineDivider()
-                            NativeNavRow(
-                                title = "备份时间",
-                                value = config.scheduleTime,
-                                onClick = { timePickerOpen = true },
-                            )
-                            ListHairlineDivider()
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = "保留份数",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = GardenColors.TextPrimary,
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        AnimatedVisibility(
+                            visible = config.autoBackup,
+                            enter = GardenMotion.softExpand(),
+                            exit = GardenMotion.softCollapse(),
+                        ) {
+                            Column {
+                                ListHairlineDivider()
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                                 ) {
-                                    IconButton(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            val next = (config.keepCount - 1).coerceAtLeast(0)
-                                            persistConfig(config.copy(keepCount = next))
+                                    NativeSegmentedControl(
+                                        options = listOf(
+                                            SCHEDULE_DAILY to "每天",
+                                            SCHEDULE_WEEKLY to "每周日",
+                                        ),
+                                        selected = config.schedule,
+                                        onSelect = { next ->
+                                            persistConfig(config.copy(schedule = next))
                                         },
-                                        enabled = config.keepCount > 0,
-                                        modifier = Modifier.size(34.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Remove,
-                                            contentDescription = "减少",
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                    Text(
-                                        text = if (config.keepCount == 0) "不限" else "${config.keepCount} 份",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = GardenColors.TextPrimary,
-                                        modifier = Modifier.padding(horizontal = 6.dp),
                                     )
-                                    IconButton(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            val next = (config.keepCount + 1).coerceAtMost(100)
-                                            persistConfig(config.copy(keepCount = next))
-                                        },
-                                        enabled = config.keepCount < 100,
-                                        modifier = Modifier.size(34.dp),
+                                }
+                                ListHairlineDivider()
+                                NativeNavRow(
+                                    title = "备份时间",
+                                    value = config.scheduleTime,
+                                    onClick = { timePickerOpen = true },
+                                )
+                                ListHairlineDivider()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "保留份数",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = GardenColors.TextPrimary,
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Add,
-                                            contentDescription = "增加",
-                                            modifier = Modifier.size(18.dp),
+                                        IconButton(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                val next = (config.keepCount - 1).coerceAtLeast(0)
+                                                persistConfig(config.copy(keepCount = next))
+                                            },
+                                            enabled = config.keepCount > 0,
+                                            modifier = Modifier.size(34.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Remove,
+                                                contentDescription = "减少",
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                        Text(
+                                            text = if (config.keepCount == 0) "不限" else "${config.keepCount} 份",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = GardenColors.TextPrimary,
+                                            modifier = Modifier.padding(horizontal = 6.dp),
                                         )
+                                        IconButton(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                val next = (config.keepCount + 1).coerceAtMost(100)
+                                                persistConfig(config.copy(keepCount = next))
+                                            },
+                                            enabled = config.keepCount < 100,
+                                            modifier = Modifier.size(34.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Add,
+                                                contentDescription = "增加",
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -373,7 +361,7 @@ fun WebDavBackupScreen(
                 }
             }
 
-            // 3. Cloud backup history (auto-loaded, tap to restore, swipe left to delete)
+            // 3. Cloud backup history
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader(
@@ -429,38 +417,47 @@ fun WebDavBackupScreen(
                             }
                             else -> {
                                 remoteBackups.forEachIndexed { index, item ->
-                                    SwipeToDeleteRow(
-                                        enabled = !actionBusy && !backingUp,
-                                        onDelete = { deleteTarget = item },
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable(enabled = !actionBusy && !backingUp) {
-                                                    restoreTarget = item
-                                                }
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = item.name,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = GardenColors.TextPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = "${formatSettingsBytes(item.size)} · ${formatSettingsIsoTime(item.modifiedAt)}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = GardenColors.TextMuted,
-                                                )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = !actionBusy && !backingUp) {
+                                                restoreTarget = item
                                             }
+                                            .padding(start = 16.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "恢复",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = GardenColors.Primary,
+                                                text = item.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = GardenColors.TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${formatSettingsBytes(item.size)} · ${formatSettingsIsoTime(item.modifiedAt)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = GardenColors.TextMuted,
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = { restoreTarget = item },
+                                            enabled = !actionBusy && !backingUp,
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        ) {
+                                            Text("恢复", color = GardenColors.Primary)
+                                        }
+                                        IconButton(
+                                            onClick = { deleteTarget = item },
+                                            enabled = !actionBusy && !backingUp,
+                                            modifier = Modifier.size(32.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.DeleteOutline,
+                                                contentDescription = "删除备份",
+                                                tint = GardenColors.TextMuted,
+                                                modifier = Modifier.size(18.dp),
                                             )
                                         }
                                     }
@@ -470,9 +467,6 @@ fun WebDavBackupScreen(
                                 }
                             }
                         }
-                    }
-                    if (remoteBackups.isNotEmpty()) {
-                        GroupFooterText("点击任意备份恢复数据，左滑可删除云端文件")
                     }
                 }
             }

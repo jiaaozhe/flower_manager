@@ -8,19 +8,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -28,10 +32,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,10 +46,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.flowermanager.AppContainer
 import com.flowermanager.data.repository.DraftPhotoItem
 import com.flowermanager.domain.Fertilizer
@@ -54,16 +57,14 @@ import com.flowermanager.domain.GardenConstants
 import com.flowermanager.domain.GardenSnapshot
 import com.flowermanager.ui.components.ConfirmDialog
 import com.flowermanager.ui.components.DraftPhotoPicker
+import com.flowermanager.ui.components.FertilizeIcon
 import com.flowermanager.ui.components.GardenPhoto
 import com.flowermanager.ui.components.GardenSkeleton
-import com.flowermanager.ui.components.GroupFooterText
 import com.flowermanager.ui.components.GroupedSurface
 import com.flowermanager.ui.components.LightboxItem
 import com.flowermanager.ui.components.ListHairlineDivider
-import com.flowermanager.ui.components.NativeLargeTopBar
 import com.flowermanager.ui.components.PhotoLightboxDialog
 import com.flowermanager.ui.components.SectionHeader
-import com.flowermanager.ui.components.SwipeToDeleteRow
 import com.flowermanager.ui.theme.GardenColors
 import kotlinx.coroutines.launch
 
@@ -76,7 +77,8 @@ fun FertilizersScreen(
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val usageCounts = remember(snapshot.careLogs) { snapshot.fertilizerUsageCounts() }
     val quickSuggestions = remember(snapshot.fertilizers) {
@@ -93,155 +95,167 @@ fun FertilizersScreen(
     var deleteTarget by remember { mutableStateOf<Fertilizer?>(null) }
     var previewItem by remember { mutableStateOf<LightboxItem?>(null) }
 
-    Scaffold(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = GardenColors.Background,
-        topBar = {
-            NativeLargeTopBar(
-                title = "肥料",
-                subtitleCount = if (snapshot.isLoaded) snapshot.fertilizers.size else null,
-                scrollBehavior = scrollBehavior,
-                actions = {
-                    IconButton(
-                        onClick = {
-                            newName = ""
-                            nameError = null
-                            draftPhotos = emptyList()
-                            addSheetOpen = true
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = "添加肥料",
-                            tint = GardenColors.Primary,
+            .background(GardenColors.Background),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = statusTop + 16.dp,
+            bottom = navBottom + 104.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "肥料",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = GardenColors.TextPrimary,
+                    )
+                    if (snapshot.isLoaded && snapshot.fertilizers.isNotEmpty()) {
+                        Text(
+                            text = snapshot.fertilizers.size.toString(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = GardenColors.TextMuted,
+                            modifier = Modifier.padding(bottom = 2.dp),
                         )
                     }
-                },
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(GardenColors.Background)
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (quickSuggestions.isNotEmpty()) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SectionHeader("快速添加")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(quickSuggestions) { preset ->
-                                SuggestionChip(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        scope.launch {
-                                            runCatching { container.repository.addFertilizer(preset) }
-                                                .onSuccess { onMessage("已添加「$preset」") }
-                                                .onFailure { onMessage(it.message ?: "添加失败") }
-                                        }
-                                    },
-                                    label = { Text("+ $preset") },
-                                )
-                            }
+                }
+                TextButton(
+                    onClick = {
+                        newName = ""
+                        nameError = null
+                        draftPhotos = emptyList()
+                        addSheetOpen = true
+                    },
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(" 添加", color = GardenColors.Primary)
+                }
+            }
+        }
+
+        if (quickSuggestions.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SectionHeader("快速添加")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(quickSuggestions) { preset ->
+                            SuggestionChip(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    scope.launch {
+                                        runCatching { container.repository.addFertilizer(preset) }
+                                            .onSuccess { onMessage("已添加「$preset」") }
+                                            .onFailure { onMessage(it.message ?: "添加失败") }
+                                    }
+                                },
+                                label = { Text("+ $preset") },
+                            )
                         }
                     }
                 }
             }
+        }
 
-            item {
-                if (!snapshot.isLoaded) {
-                    GardenSkeleton(modifier = Modifier.fillMaxWidth().height(240.dp))
-                } else if (snapshot.fertilizers.isEmpty()) {
-                    GroupedSurface(contentPadding = 24.dp) {
-                        Text(
-                            text = "暂无肥料，点击右上角 + 添加",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = GardenColors.TextMuted,
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GroupedSurface {
-                            snapshot.fertilizers.forEachIndexed { index, fert ->
-                                val imgFile = if (snapshot.hasImage(fert.photoPath)) {
-                                    container.mediaStore.resolveImageFile(fert.photoPath)
-                                } else {
-                                    null
-                                }
-                                val count = usageCounts[fert.name] ?: 0
+        item {
+            if (!snapshot.isLoaded) {
+                GardenSkeleton(modifier = Modifier.fillMaxWidth().height(240.dp))
+            } else if (snapshot.fertilizers.isEmpty()) {
+                GroupedSurface(contentPadding = 24.dp) {
+                    Text(
+                        text = "暂无肥料，点击右上角添加",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GardenColors.TextMuted,
+                    )
+                }
+            } else {
+                GroupedSurface {
+                    snapshot.fertilizers.forEachIndexed { index, fert ->
+                        val imgFile = if (snapshot.hasImage(fert.photoPath)) {
+                            container.mediaStore.resolveImageFile(fert.photoPath)
+                        } else {
+                            null
+                        }
+                        val count = usageCounts[fert.name] ?: 0
 
-                                SwipeToDeleteRow(
-                                    onDelete = { deleteTarget = fert },
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(enabled = imgFile != null) {
-                                                if (imgFile != null) {
-                                                    previewItem = LightboxItem(file = imgFile, title = fert.name)
-                                                }
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        if (imgFile != null) {
-                                            GardenPhoto(
-                                                file = imgFile,
-                                                contentDescription = fert.name,
-                                                maxPx = 140,
-                                                modifier = Modifier
-                                                    .size(42.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(GardenColors.SurfaceSecondary),
-                                            )
-                                        } else {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(42.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(GardenColors.FertilizeSoft),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Science,
-                                                    contentDescription = null,
-                                                    tint = GardenColors.Fertilize,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                            }
-                                        }
-
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = fert.name,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                color = GardenColors.TextPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            if (count > 0) {
-                                                Text(
-                                                    text = "用过 $count 次",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = GardenColors.Fertilize,
-                                                )
-                                            }
-                                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = imgFile != null) {
+                                    if (imgFile != null) {
+                                        previewItem = LightboxItem(file = imgFile, title = fert.name)
                                     }
                                 }
-
-                                if (index < snapshot.fertilizers.lastIndex) {
-                                    ListHairlineDivider(startIndent = 70.dp)
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (imgFile != null) {
+                                GardenPhoto(
+                                    file = imgFile,
+                                    contentDescription = fert.name,
+                                    maxPx = 140,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(GardenColors.SurfaceSecondary),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(GardenColors.FertilizeSoft),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    FertilizeIcon(fontSize = 20.sp)
                                 }
                             }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = fert.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = GardenColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (count > 0) {
+                                    Text(
+                                        text = "用过 $count 次",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = GardenColors.Fertilize,
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = { deleteTarget = fert },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = "删除 ${fert.name}",
+                                    tint = GardenColors.TextMuted,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
-                        GroupFooterText("左滑可删除肥料，历史施肥记录会保留。")
+
+                        if (index < snapshot.fertilizers.lastIndex) {
+                            ListHairlineDivider(startIndent = 68.dp)
+                        }
                     }
                 }
             }

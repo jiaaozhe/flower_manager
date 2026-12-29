@@ -1,5 +1,6 @@
 package com.flowermanager.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,12 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.flowermanager.domain.DateUtils
 import com.flowermanager.domain.Fertilizer
 import com.flowermanager.domain.GardenConstants
@@ -97,6 +101,14 @@ fun CareLogDialog(
                     FilterChip(
                         selected = isWater,
                         onClick = { careType = GardenConstants.CARE_WATER },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.WaterDrop,
+                                contentDescription = null,
+                                tint = GardenColors.Water,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        },
                         label = { Text("浇水") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = GardenColors.WaterSoft,
@@ -106,6 +118,7 @@ fun CareLogDialog(
                     FilterChip(
                         selected = !isWater,
                         onClick = { careType = GardenConstants.CARE_FERTILIZE },
+                        leadingIcon = { FertilizeIcon(fontSize = 13.sp) },
                         label = { Text("施肥") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = GardenColors.FertilizeSoft,
@@ -155,7 +168,11 @@ fun CareLogDialog(
                         label = { Text("其他") },
                     )
                 }
-                if (showDateStepper || date.isBefore(today.minusDays(2))) {
+                AnimatedVisibility(
+                    visible = showDateStepper || date.isBefore(today.minusDays(2)),
+                    enter = GardenMotion.softExpand(),
+                    exit = GardenMotion.softCollapse(),
+                ) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = GardenColors.SurfaceMuted,
@@ -187,7 +204,11 @@ fun CareLogDialog(
                 }
             }
 
-            if (!isWater) {
+            AnimatedVisibility(
+                visible = !isWater,
+                enter = GardenMotion.softExpand(),
+                exit = GardenMotion.softCollapse(),
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "肥料",
@@ -225,7 +246,11 @@ fun CareLogDialog(
                             )
                         }
                     }
-                    if (useCustomFertilizer) {
+                    AnimatedVisibility(
+                        visible = useCustomFertilizer,
+                        enter = GardenMotion.softExpand(),
+                        exit = GardenMotion.softCollapse(),
+                    ) {
                         OutlinedTextField(
                             value = customFertilizer,
                             onValueChange = { customFertilizer = it },

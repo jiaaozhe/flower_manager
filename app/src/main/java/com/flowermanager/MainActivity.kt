@@ -17,8 +17,8 @@ class MainActivity : ComponentActivity() {
                 android.graphics.Color.TRANSPARENT,
             ),
             navigationBarStyle = SystemBarStyle.light(
-                android.graphics.Color.TRANSPARENT,
-                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.WHITE,
+                android.graphics.Color.WHITE,
             ),
         )
         val container = (application as FlowerManagerApp).container

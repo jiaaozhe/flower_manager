@@ -7,12 +7,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size
 import java.io.File
 
 /**
- * 面向列表与画廊优化的本地图片组件：按目标像素尺寸直接降采样解码，避免为缩略图分配全尺寸位图。
+ * 面向列表与画廊优化的本地图片组件：按目标像素尺寸直接降采样解码，首帧加载柔和淡入。
  */
 @Composable
 fun GardenPhoto(
@@ -28,6 +29,7 @@ fun GardenPhoto(
             .data(file)
             .size(Size(maxPx, maxPx))
             .precision(Precision.INEXACT)
+            .crossfade(180)
             .build()
     }
     AsyncImage(

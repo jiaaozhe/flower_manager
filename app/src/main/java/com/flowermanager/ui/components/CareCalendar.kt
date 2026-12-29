@@ -229,7 +229,11 @@ fun CareCalendarCardContent(
 
         val activeDate = selectedDate
         val selectedLogs = if (activeDate != null) logsByDate[activeDate].orEmpty() else emptyList()
-        AnimatedVisibility(visible = activeDate != null && selectedLogs.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = activeDate != null && selectedLogs.isNotEmpty(),
+            enter = GardenMotion.softExpand(),
+            exit = GardenMotion.softCollapse(),
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

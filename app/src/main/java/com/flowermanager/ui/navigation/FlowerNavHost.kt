@@ -1,59 +1,55 @@
 package com.flowermanager.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.LocalFlorist
-import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.LocalFlorist
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -62,6 +58,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.flowermanager.AppContainer
+import com.flowermanager.ui.components.GardenMotion
 import com.flowermanager.ui.screens.dashboard.DashboardScreen
 import com.flowermanager.ui.screens.detail.PlantDetailScreen
 import com.flowermanager.ui.screens.fertilizers.FertilizersScreen
@@ -98,14 +95,13 @@ private data class TopTab(
     val route: String,
     val label: String,
     val icon: ImageVector,
-    val selectedIcon: ImageVector,
 )
 
 private val TOP_TABS = listOf(
-    TopTab(Routes.DASHBOARD, "概览", Icons.Outlined.Dashboard, Icons.Filled.Dashboard),
-    TopTab(Routes.GALLERY, "植物", Icons.Outlined.LocalFlorist, Icons.Filled.LocalFlorist),
-    TopTab(Routes.FERTILIZERS, "肥料", Icons.Outlined.Science, Icons.Filled.Science),
-    TopTab(Routes.SETTINGS, "设置", Icons.Outlined.Settings, Icons.Filled.Settings),
+    TopTab(Routes.DASHBOARD, "概览", Icons.Outlined.Dashboard),
+    TopTab(Routes.GALLERY, "植物", Icons.Outlined.LocalFlorist),
+    TopTab(Routes.FERTILIZERS, "肥料", Icons.Outlined.Science),
+    TopTab(Routes.SETTINGS, "设置", Icons.Outlined.Settings),
 )
 
 private val TOP_LEVEL_ROUTES = setOf(
@@ -115,30 +111,35 @@ private val TOP_LEVEL_ROUTES = setOf(
     Routes.SETTINGS,
 )
 
-private const val PUSH_MS = 260
-private const val POP_MS = 240
+private fun tabEnter(): EnterTransition =
+    fadeIn(tween(GardenMotion.TAB_FADE_MS, easing = GardenMotion.SoftDecelerate))
+
+private fun tabExit(): ExitTransition =
+    fadeOut(tween(130, easing = GardenMotion.SoftStandard))
 
 private fun pushEnter(): EnterTransition =
-    slideInHorizontally(tween(PUSH_MS, easing = FastOutSlowInEasing)) { it }
+    slideInHorizontally(tween(GardenMotion.PAGE_ENTER_MS, easing = GardenMotion.SoftDecelerate)) { it / 8 } +
+        fadeIn(tween(GardenMotion.PAGE_ENTER_MS, easing = GardenMotion.SoftDecelerate))
 
 private fun pushExit(): ExitTransition =
-    slideOutHorizontally(tween(PUSH_MS, easing = FastOutSlowInEasing)) { -it / 4 } +
-        fadeOut(tween(PUSH_MS), targetAlpha = 0.88f)
+    slideOutHorizontally(tween(GardenMotion.PAGE_EXIT_MS, easing = GardenMotion.SoftStandard)) { -it / 16 } +
+        fadeOut(tween(GardenMotion.PAGE_EXIT_MS, easing = GardenMotion.SoftStandard))
 
 private fun popEnter(): EnterTransition =
-    slideInHorizontally(tween(POP_MS, easing = FastOutSlowInEasing)) { -it / 4 } +
-        fadeIn(tween(POP_MS), initialAlpha = 0.88f)
+    slideInHorizontally(tween(GardenMotion.PAGE_ENTER_MS, easing = GardenMotion.SoftDecelerate)) { -it / 16 } +
+        fadeIn(tween(GardenMotion.PAGE_ENTER_MS, easing = GardenMotion.SoftDecelerate))
 
 private fun popExit(): ExitTransition =
-    slideOutHorizontally(tween(POP_MS, easing = FastOutSlowInEasing)) { it }
+    slideOutHorizontally(tween(GardenMotion.PAGE_EXIT_MS, easing = GardenMotion.SoftStandard)) { it / 8 } +
+        fadeOut(tween(GardenMotion.PAGE_EXIT_MS, easing = GardenMotion.SoftStandard))
 
 private fun modalEnter(): EnterTransition =
-    slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 3 } +
-        fadeIn(tween(220))
+    slideInVertically(tween(GardenMotion.PAGE_ENTER_MS, easing = GardenMotion.SoftDecelerate)) { it / 14 } +
+        fadeIn(tween(GardenMotion.PAGE_ENTER_MS, easing = GardenMotion.SoftDecelerate))
 
 private fun modalExit(): ExitTransition =
-    slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 3 } +
-        fadeOut(tween(180))
+    slideOutVertically(tween(GardenMotion.PAGE_EXIT_MS, easing = GardenMotion.SoftStandard)) { it / 16 } +
+        fadeOut(tween(GardenMotion.PAGE_EXIT_MS, easing = GardenMotion.SoftStandard))
 
 @Composable
 fun FlowerNavHost(container: AppContainer) {
@@ -153,6 +154,22 @@ fun FlowerNavHost(container: AppContainer) {
     val currentRoute = navBackStackEntry?.destination?.route
     val isTopLevel = currentRoute in TOP_LEVEL_ROUTES
 
+    var galleryBatchMode by remember { mutableStateOf(false) }
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != Routes.GALLERY && galleryBatchMode) {
+            galleryBatchMode = false
+        }
+    }
+
+    val showFab = currentRoute == Routes.DASHBOARD ||
+        (currentRoute == Routes.GALLERY && !galleryBatchMode)
+
+    val snackbarBottomPadding by animateDpAsState(
+        targetValue = if (isTopLevel) 84.dp else 12.dp,
+        animationSpec = tween(220, easing = GardenMotion.SoftDecelerate),
+        label = "snackbarBottom",
+    )
+
     val showMessage: (String) -> Unit = remember(snackbarHostState, scope) {
         { msg ->
             scope.launch {
@@ -162,37 +179,12 @@ fun FlowerNavHost(container: AppContainer) {
         }
     }
 
-    Scaffold(
-        containerColor = GardenColors.Background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = if (isTopLevel) Modifier else Modifier.navigationBarsPadding(),
-            )
-        },
-        bottomBar = {
-            if (isTopLevel) {
-                NativeBottomTabBar(
-                    tabs = TOP_TABS,
-                    currentRoute = currentRoute,
-                    showSettingsBadge = availableUpdate != null,
-                    onSelect = { tab ->
-                        if (currentRoute != tab.route) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            navController.navigate(tab.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    },
-                )
-            }
-        },
-    ) { innerPadding ->
+    // 全屏容器承载 NavHost，底栏与 FAB 柔和浮层显隐，切页时彻底消除视口高度跳变
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(GardenColors.Background),
+    ) {
         NavHost(
             navController = navController,
             startDestination = Routes.DASHBOARD,
@@ -200,7 +192,7 @@ fun FlowerNavHost(container: AppContainer) {
                 if (targetState.destination.route in TOP_LEVEL_ROUTES &&
                     initialState.destination.route in TOP_LEVEL_ROUTES
                 ) {
-                    EnterTransition.None
+                    tabEnter()
                 } else {
                     pushEnter()
                 }
@@ -209,7 +201,7 @@ fun FlowerNavHost(container: AppContainer) {
                 if (targetState.destination.route in TOP_LEVEL_ROUTES &&
                     initialState.destination.route in TOP_LEVEL_ROUTES
                 ) {
-                    ExitTransition.None
+                    tabExit()
                 } else {
                     pushExit()
                 }
@@ -218,7 +210,7 @@ fun FlowerNavHost(container: AppContainer) {
                 if (targetState.destination.route in TOP_LEVEL_ROUTES &&
                     initialState.destination.route in TOP_LEVEL_ROUTES
                 ) {
-                    EnterTransition.None
+                    tabEnter()
                 } else {
                     popEnter()
                 }
@@ -227,12 +219,12 @@ fun FlowerNavHost(container: AppContainer) {
                 if (targetState.destination.route in TOP_LEVEL_ROUTES &&
                     initialState.destination.route in TOP_LEVEL_ROUTES
                 ) {
-                    ExitTransition.None
+                    tabExit()
                 } else {
                     popExit()
                 }
             },
-            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
+            modifier = Modifier.fillMaxSize(),
         ) {
             composable(Routes.DASHBOARD) {
                 DashboardScreen(
@@ -250,6 +242,7 @@ fun FlowerNavHost(container: AppContainer) {
                     snapshot = snapshot,
                     onOpenPlant = { id -> navController.navigate(Routes.detail(id)) },
                     onAddPlant = { navController.navigate(Routes.PLANT_NEW) },
+                    onBatchModeChange = { galleryBatchMode = it },
                     onMessage = showMessage,
                 )
             }
@@ -313,8 +306,8 @@ fun FlowerNavHost(container: AppContainer) {
             composable(
                 route = Routes.PLANT_NEW,
                 enterTransition = { modalEnter() },
-                exitTransition = { ExitTransition.None },
-                popEnterTransition = { EnterTransition.None },
+                exitTransition = { fadeOut(tween(180)) },
+                popEnterTransition = { fadeIn(tween(200)) },
                 popExitTransition = { modalExit() },
             ) {
                 PlantFormScreen(
@@ -351,8 +344,8 @@ fun FlowerNavHost(container: AppContainer) {
                 route = Routes.PLANT_EDIT,
                 arguments = listOf(navArgument("plantId") { type = NavType.LongType }),
                 enterTransition = { modalEnter() },
-                exitTransition = { ExitTransition.None },
-                popEnterTransition = { EnterTransition.None },
+                exitTransition = { fadeOut(tween(180)) },
+                popEnterTransition = { fadeIn(tween(200)) },
                 popExitTransition = { modalExit() },
             ) { entry ->
                 val plantId = entry.arguments?.getLong("plantId") ?: -1L
@@ -366,85 +359,91 @@ fun FlowerNavHost(container: AppContainer) {
                 )
             }
         }
-    }
-}
 
-/**
- * 紧凑克制的原生 iOS / HyperOS 风格底部栏（56dp 内容高度 + 底部手势栏自然融合，无笨重药丸底框）。
- */
-@Composable
-private fun NativeBottomTabBar(
-    tabs: List<TopTab>,
-    currentRoute: String?,
-    showSettingsBadge: Boolean,
-    onSelect: (TopTab) -> Unit,
-) {
-    Surface(
-        color = GardenColors.Surface,
-        tonalElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding(),
+        // Bottom Navigation Bar (v0.1 style, soft slide/fade so sub-page transitions never jump)
+        AnimatedVisibility(
+            visible = isTopLevel,
+            enter = fadeIn(tween(220, easing = GardenMotion.SoftDecelerate)) +
+                slideInVertically(tween(240, easing = GardenMotion.SoftDecelerate)) { it / 2 },
+            exit = fadeOut(tween(170, easing = GardenMotion.SoftStandard)) +
+                slideOutVertically(tween(190, easing = GardenMotion.SoftStandard)) { it / 2 },
+            modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            HorizontalDivider(thickness = 0.5.dp, color = GardenColors.Border)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEach { tab ->
-                    val selected = currentRoute == tab.route
-                    val tint = if (selected) GardenColors.Primary else GardenColors.TextMuted
-                    val interaction = remember { MutableInteractionSource() }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(56.dp)
-                            .clickable(
-                                interactionSource = interaction,
-                                indication = null,
-                                onClick = { onSelect(tab) },
-                            ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            val iconVector = if (selected) tab.selectedIcon else tab.icon
-                            if (tab.route == Routes.SETTINGS && showSettingsBadge) {
-                                BadgedBox(
-                                    badge = { Badge(containerColor = GardenColors.Primary) },
-                                ) {
-                                    Icon(
-                                        imageVector = iconVector,
-                                        contentDescription = tab.label,
-                                        tint = tint,
-                                        modifier = Modifier.size(22.dp),
-                                    )
+            Column {
+                HorizontalDivider(thickness = 0.5.dp, color = GardenColors.Border)
+                NavigationBar(
+                    containerColor = GardenColors.Surface,
+                    contentColor = GardenColors.TextPrimary,
+                    tonalElevation = 0.dp,
+                ) {
+                    TOP_TABS.forEach { tab ->
+                        val selected = currentRoute == tab.route
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                if (!selected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
                                 }
-                            } else {
-                                Icon(
-                                    imageVector = iconVector,
-                                    contentDescription = tab.label,
-                                    tint = tint,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        }
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            },
+                            icon = {
+                                if (tab.route == Routes.SETTINGS && availableUpdate != null) {
+                                    BadgedBox(
+                                        badge = { Badge(containerColor = GardenColors.Primary) },
+                                    ) {
+                                        Icon(tab.icon, contentDescription = tab.label)
+                                    }
+                                } else {
+                                    Icon(tab.icon, contentDescription = tab.label)
+                                }
+                            },
+                            label = { Text(tab.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = GardenColors.Primary,
+                                selectedTextColor = GardenColors.Primary,
+                                indicatorColor = GardenColors.PrimarySoft,
+                                unselectedIconColor = GardenColors.TextMuted,
+                                unselectedTextColor = GardenColors.TextMuted,
                             ),
-                            color = tint,
-                            modifier = Modifier.padding(top = 2.dp),
                         )
                     }
                 }
             }
         }
+
+        // Forest-green FAB (v0.1 style, gently fades/scales instead of snapping)
+        AnimatedVisibility(
+            visible = showFab,
+            enter = fadeIn(tween(200, easing = GardenMotion.SoftDecelerate)) +
+                scaleIn(tween(220, easing = GardenMotion.SoftDecelerate), initialScale = 0.9f),
+            exit = fadeOut(tween(150, easing = GardenMotion.SoftStandard)) +
+                scaleOut(tween(150, easing = GardenMotion.SoftStandard), targetScale = 0.9f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 16.dp, bottom = 96.dp),
+        ) {
+            FloatingActionButton(
+                onClick = { navController.navigate(Routes.PLANT_NEW) },
+                containerColor = GardenColors.Primary,
+                contentColor = GardenColors.OnPrimary,
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = "添加植物")
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = snackbarBottomPadding),
+        )
     }
 }
