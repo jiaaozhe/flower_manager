@@ -572,7 +572,7 @@ fun GalleryScreen(
             allowTypeSwitch = true,
             submitting = batchSubmitting,
             onDismiss = { batchFertDialogOpen = false },
-            onSubmit = { type, date, notes, fertType ->
+            onSubmit = { type, date, notes, fertTypes ->
                 batchSubmitting = true
                 scope.launch {
                     runCatching {
@@ -581,7 +581,7 @@ fun GalleryScreen(
                             careType = type,
                             date = date,
                             notes = notes,
-                            fertilizerType = fertType,
+                            fertilizerTypes = fertTypes,
                         )
                     }.onSuccess {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)

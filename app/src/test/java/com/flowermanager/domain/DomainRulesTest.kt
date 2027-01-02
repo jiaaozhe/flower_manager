@@ -69,12 +69,29 @@ class DomainRulesTest {
         )
         val logs = listOf(
             CareLog(id = 1, plantId = 1, type = "water", date = "2026-12-26"),
-            CareLog(id = 2, plantId = 2, type = "fertilize", date = "2026-11-15", fertilizerType = "开花肥"),
+            CareLog(
+                id = 2,
+                plantId = 2,
+                type = "fertilize",
+                date = "2026-11-15",
+                fertilizerTypes = listOf("开花肥", "螯合铁"),
+            ),
+            CareLog(
+                id = 3,
+                plantId = 1,
+                type = "fertilize",
+                date = "2026-12-20",
+                fertilizerTypes = listOf("开花肥"),
+            ),
         )
         val snap = GardenSnapshot(plants = plants, careLogs = logs, photos = photos)
 
         assertEquals(10L, snap.coverPhotoFor(1L)?.id)
         assertEquals(13L, snap.coverPhotoFor(2L)?.id)
+        assertEquals("开花肥 + 螯合铁", logs[1].fertilizerSummary)
+        assertEquals("开花肥", logs[2].fertilizerSummary)
+        assertEquals("", logs[0].fertilizerSummary)
+        assertEquals(mapOf("开花肥" to 2, "螯合铁" to 1), snap.fertilizerUsageCounts())
 
         val stats = snap.computeStats(today)
         assertEquals(2, stats.total)
@@ -83,7 +100,7 @@ class DomainRulesTest {
         assertEquals(10L, stats.companionDays)
         assertEquals(1, stats.totalWater)
         assertEquals(1, stats.monthWater)
-        assertEquals(1, stats.totalFertilize)
-        assertEquals(0, stats.monthFertilize)
+        assertEquals(2, stats.totalFertilize)
+        assertEquals(1, stats.monthFertilize)
     }
 }

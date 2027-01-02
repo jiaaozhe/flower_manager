@@ -338,8 +338,8 @@ fun DashboardScreen(
                                         )
                                         val actionText = buildString {
                                             append(if (log.isWater) "浇水" else "施肥")
-                                            if (log.fertilizerType.isNotBlank()) {
-                                                append(" · ${log.fertilizerType}")
+                                            if (log.fertilizerSummary.isNotBlank()) {
+                                                append(" · ${log.fertilizerSummary}")
                                             }
                                         }
                                         Text(

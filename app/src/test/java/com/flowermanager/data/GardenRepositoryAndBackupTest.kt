@@ -159,10 +159,24 @@ class GardenRepositoryAndBackupTest {
 
             val careDay = LocalDate.of(2026, 12, 20)
             env.repo.logCare(listOf(p1.id, p2.id), GardenConstants.CARE_WATER, date = careDay)
-            env.repo.logCare(listOf(p1.id), GardenConstants.CARE_FERTILIZE, date = careDay, fertilizerType = "开花肥")
+            env.repo.logCare(
+                listOf(p1.id),
+                GardenConstants.CARE_FERTILIZE,
+                date = careDay,
+                fertilizerTypes = listOf("开花肥", "螯合铁", "开花肥"),
+            )
+            env.repo.logCare(
+                listOf(p2.id),
+                GardenConstants.CARE_FERTILIZE,
+                date = careDay,
+                fertilizerTypes = listOf("通用开花肥"),
+            )
             assertEquals("2026-12-27T00:00:00", env.repo.snapshot.value.plantById(p1.id)?.nextWaterDate)
             assertEquals("2027-01-19T00:00:00", env.repo.snapshot.value.plantById(p1.id)?.nextFertilizeDate)
             assertEquals("2026-12-27T00:00:00", env.repo.snapshot.value.plantById(p2.id)?.nextWaterDate)
+            val p1FertLog = env.repo.snapshot.value.lastCareLog(p1.id, GardenConstants.CARE_FERTILIZE)
+            assertEquals(listOf("开花肥", "螯合铁"), p1FertLog?.fertilizerTypes)
+            assertEquals("开花肥 + 螯合铁", p1FertLog?.fertilizerSummary)
 
             val fertImg1 = createSampleJpeg(env.root, "fert1.jpg")
             val fertImg2 = createSampleJpeg(env.root, "fert2.jpg")
@@ -196,6 +210,17 @@ class GardenRepositoryAndBackupTest {
             val newFertImgFile = env.repo.mediaStore.resolveImageFile(renamed.photoPath)
             assertTrue(newFertImgFile != null && newFertImgFile.exists())
             assertEquals(1, env.repo.snapshot.value.fertilizerUsageCounts()["花多多2号"])
+            assertEquals(1, env.repo.snapshot.value.fertilizerUsageCounts()["螯合铁"])
+            assertEquals(1, env.repo.snapshot.value.fertilizerUsageCounts()["通用开花肥"])
+            assertNull(env.repo.snapshot.value.fertilizerUsageCounts()["开花肥"])
+            assertEquals(
+                listOf("花多多2号", "螯合铁"),
+                env.repo.snapshot.value.lastCareLog(p1.id, GardenConstants.CARE_FERTILIZE)?.fertilizerTypes,
+            )
+            assertEquals(
+                listOf("通用开花肥"),
+                env.repo.snapshot.value.lastCareLog(p2.id, GardenConstants.CARE_FERTILIZE)?.fertilizerTypes,
+            )
 
             val removedPhoto = env.repo.updateFertilizer(
                 id = fert.id,
@@ -247,6 +272,12 @@ class GardenRepositoryAndBackupTest {
                 draftPhotos = listOf(DraftPhotoItem(id = "d1", file = img, stage = "花苞")),
             )
             envA.repo.logCare(listOf(plant.id), GardenConstants.CARE_WATER, LocalDate.of(2026, 12, 25))
+            envA.repo.logCare(
+                listOf(plant.id),
+                GardenConstants.CARE_FERTILIZE,
+                LocalDate.of(2026, 12, 26),
+                fertilizerTypes = listOf("通用型复合肥", "螯合铁"),
+            )
             envA.repo.addFertilizer(
                 name = "通用型复合肥",
                 tags = listOf("通用", "缓释"),
@@ -257,7 +288,7 @@ class GardenRepositoryAndBackupTest {
 
             val runRes = envA.manager.runWebDavBackup("manual")
             assertEquals(1, runRes.manifest.counts.plants)
-            assertEquals(1, runRes.manifest.counts.careLogs)
+            assertEquals(2, runRes.manifest.counts.careLogs)
             assertEquals(1, runRes.manifest.counts.photos)
             assertEquals(1, runRes.manifest.counts.fertilizers)
             assertEquals(1, runRes.manifest.counts.imageFiles)
@@ -272,6 +303,8 @@ class GardenRepositoryAndBackupTest {
             assertEquals(listOf("通用", "缓释"), restoredFert.tags)
             assertEquals("1:1000", restoredFert.dilutionRatio)
             assertEquals("生长期使用", restoredFert.notes)
+            val restoredFertLog = envB.repo.snapshot.value.careLogs.first { it.isFertilize }
+            assertEquals(listOf("通用型复合肥", "螯合铁"), restoredFertLog.fertilizerTypes)
             assertEquals(listOf("刚买", "复花"), envB.repo.snapshot.value.settings.photoStages)
             val restoredImg = envB.repo.mediaStore.resolveImageFile(envB.repo.snapshot.value.photos.first().filePath)
             assertTrue(restoredImg != null && restoredImg.exists())
@@ -367,6 +400,23 @@ class GardenRepositoryAndBackupTest {
             raw.execSQL(
                 "INSERT INTO fertilizers (name, photoPath, createdAt) VALUES ('花多多1号', NULL, '2026-12-01T00:00:00Z')",
             )
+            raw.execSQL(
+                """
+                CREATE TABLE care_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    plantId INTEGER NOT NULL,
+                    type TEXT NOT NULL,
+                    date TEXT NOT NULL,
+                    notes TEXT,
+                    fertilizerType TEXT,
+                    createdAt TEXT
+                )
+                """.trimIndent(),
+            )
+            raw.execSQL(
+                "INSERT INTO care_logs (plantId, type, date, notes, fertilizerType, createdAt) " +
+                    "VALUES (1, 'fertilize', '2026-12-10', '', '花多多1号', '2026-12-10T00:00:00Z')",
+            )
             raw.close()
 
             val db = GardenDatabase(dbFile)
@@ -377,10 +427,11 @@ class GardenRepositoryAndBackupTest {
                 assertEquals(emptyList<String>(), list.first().tags)
                 assertEquals("", list.first().dilutionRatio)
                 assertEquals("", list.first().notes)
+                assertEquals(listOf("花多多1号"), db.listCareLogs().first().fertilizerTypes)
 
                 val updated = db.updateFertilizer(
                     id = list.first().id,
-                    name = "花多多1号",
+                    name = "花多多1号通用",
                     photoPath = null,
                     tags = listOf("通用", "促叶"),
                     dilutionRatio = "1:1000",
@@ -390,6 +441,7 @@ class GardenRepositoryAndBackupTest {
                 assertEquals(listOf("通用", "促叶"), updated!!.tags)
                 assertEquals("1:1000", updated.dilutionRatio)
                 assertEquals("均衡肥", updated.notes)
+                assertEquals(listOf("花多多1号通用"), db.listCareLogs().first().fertilizerTypes)
             } finally {
                 db.close()
             }

@@ -438,8 +438,8 @@ fun PlantDetailScreen(
                                         Text(
                                             text = buildString {
                                                 append(if (log.isWater) "浇水" else "施肥")
-                                                if (log.fertilizerType.isNotBlank()) {
-                                                    append(" · ${log.fertilizerType}")
+                                                if (log.fertilizerSummary.isNotBlank()) {
+                                                    append(" · ${log.fertilizerSummary}")
                                                 }
                                             },
                                             style = MaterialTheme.typography.titleSmall,
@@ -585,7 +585,7 @@ fun PlantDetailScreen(
                 fertilizers = snapshot.fertilizers,
                 submitting = careSubmitting,
                 onDismiss = { careSheetType = null },
-                onSubmit = { type, date, notes, fertType ->
+                onSubmit = { type, date, notes, fertTypes ->
                     careSubmitting = true
                     scope.launch {
                         runCatching {
@@ -594,7 +594,7 @@ fun PlantDetailScreen(
                                 careType = type,
                                 date = date,
                                 notes = notes,
-                                fertilizerType = fertType,
+                                fertilizerTypes = fertTypes,
                             )
                         }.onSuccess {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)

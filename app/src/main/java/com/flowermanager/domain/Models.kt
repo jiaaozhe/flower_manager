@@ -48,11 +48,12 @@ data class CareLog(
     val type: String,
     val date: String,
     val notes: String = "",
-    val fertilizerType: String = "",
+    val fertilizerTypes: List<String> = emptyList(),
     val createdAt: String = "",
 ) {
     val isWater: Boolean get() = type == GardenConstants.CARE_WATER
     val isFertilize: Boolean get() = type == GardenConstants.CARE_FERTILIZE
+    val fertilizerSummary: String get() = fertilizerTypes.joinToString(" + ")
 }
 
 @Immutable
@@ -184,8 +185,12 @@ data class GardenSnapshot(
     fun fertilizerUsageCounts(): Map<String, Int> {
         val counts = mutableMapOf<String, Int>()
         for (log in careLogs) {
-            if (log.isFertilize && log.fertilizerType.isNotBlank()) {
-                counts[log.fertilizerType] = (counts[log.fertilizerType] ?: 0) + 1
+            if (log.isFertilize) {
+                for (fert in log.fertilizerTypes) {
+                    if (fert.isNotBlank()) {
+                        counts[fert] = (counts[fert] ?: 0) + 1
+                    }
+                }
             }
         }
         return counts

@@ -172,7 +172,7 @@ class GardenDatabase(
     fun listCareLogs(): List<CareLog> = lock.read {
         val result = mutableListOf<CareLog>()
         requireDb().rawQuery("SELECT $CARE_LOG_COLUMNS FROM care_logs ORDER BY createdAt DESC", null).use { c ->
-            while (c.moveToNext()) result += c.toCareLog()
+            while (c.moveToNext()) result += c.toCareLog(json)
         }
         result
     }
@@ -182,7 +182,7 @@ class GardenDatabase(
         careType: String,
         date: String,
         notes: String,
-        fertilizerType: String,
+        fertilizerTypes: List<String>,
         createdAt: String,
         nextReminderDate: String,
         nowIso: String,
@@ -193,7 +193,12 @@ class GardenDatabase(
         } else {
             "nextWaterDate"
         }
-        val storedFertType = if (careType == GardenConstants.CARE_FERTILIZE) fertilizerType else ""
+        val cleanedFertTypes = if (careType == GardenConstants.CARE_FERTILIZE) {
+            fertilizerTypes.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        } else {
+            emptyList()
+        }
+        val storedFertType = encodeFertilizerTypes(json, cleanedFertTypes)
         val inserted = mutableListOf<CareLog>()
 
         database.beginTransaction()
@@ -214,7 +219,7 @@ class GardenDatabase(
                     type = careType,
                     date = date,
                     notes = notes,
-                    fertilizerType = storedFertType,
+                    fertilizerTypes = cleanedFertTypes,
                     createdAt = createdAt,
                 )
                 val plantUpdate = ContentValues().apply {
@@ -368,13 +373,24 @@ class GardenDatabase(
                 }
                 database.update("fertilizers", cv, "id = ?", arrayOf(id.toString()))
                 if (current.name != name) {
-                    val logUpdate = ContentValues().apply { put("fertilizerType", name) }
-                    database.update(
-                        "care_logs",
-                        logUpdate,
-                        "type = ? AND fertilizerType = ?",
-                        arrayOf(GardenConstants.CARE_FERTILIZE, current.name),
-                    )
+                    val toUpdate = mutableListOf<Pair<Long, String>>()
+                    database.rawQuery(
+                        "SELECT id, fertilizerType FROM care_logs WHERE type = ? AND fertilizerType IS NOT NULL AND fertilizerType != ''",
+                        arrayOf(GardenConstants.CARE_FERTILIZE),
+                    ).use { c ->
+                        while (c.moveToNext()) {
+                            val logId = c.getLong(0)
+                            val types = decodeFertilizerTypes(json, c.optString(1))
+                            if (current.name in types) {
+                                val replaced = types.map { if (it == current.name) name else it }.distinct()
+                                toUpdate += logId to encodeFertilizerTypes(json, replaced)
+                            }
+                        }
+                    }
+                    for ((logId, encoded) in toUpdate) {
+                        val logUpdate = ContentValues().apply { put("fertilizerType", encoded) }
+                        database.update("care_logs", logUpdate, "id = ?", arrayOf(logId.toString()))
+                    }
                 }
                 updated = current.copy(
                     name = name,
@@ -659,13 +675,30 @@ class GardenDatabase(
             updatedAt = optString(13),
         )
 
-        private fun Cursor.toCareLog(): CareLog = CareLog(
+        private fun encodeFertilizerTypes(json: Json, types: List<String>): String {
+            val cleaned = types.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            return if (cleaned.isEmpty()) "" else json.encodeToString(cleaned)
+        }
+
+        private fun decodeFertilizerTypes(json: Json, raw: String): List<String> {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return emptyList()
+            if (trimmed.startsWith("[")) {
+                val decoded = runCatching { json.decodeFromString<List<String>>(trimmed) }.getOrNull()
+                if (decoded != null) {
+                    return decoded.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                }
+            }
+            return listOf(trimmed)
+        }
+
+        private fun Cursor.toCareLog(json: Json): CareLog = CareLog(
             id = getLong(0),
             plantId = getLong(1),
             type = optString(2),
             date = optString(3),
             notes = optString(4),
-            fertilizerType = optString(5),
+            fertilizerTypes = decodeFertilizerTypes(json, optString(5)),
             createdAt = optString(6),
         )
 

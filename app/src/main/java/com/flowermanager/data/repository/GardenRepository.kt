@@ -177,7 +177,7 @@ class GardenRepository(
         careType: String,
         date: LocalDate = LocalDate.now(),
         notes: String = "",
-        fertilizerType: String = "",
+        fertilizerTypes: List<String> = emptyList(),
     ): List<CareLog> = withContext(Dispatchers.IO) {
         require(plantIds.isNotEmpty()) { "请至少选择一盆植物" }
         val now = DateUtils.nowIsoTimestamp()
@@ -188,12 +188,13 @@ class GardenRepository(
             GardenConstants.WATER_INTERVAL_DAYS
         }
         val nextDateIso = DateUtils.addDaysReminderIso(date, intervalDays)
+        val cleanedFertTypes = fertilizerTypes.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val logs = database.createCareLogs(
             plantIds = plantIds,
             careType = careType,
             date = dateStr,
             notes = notes.trim(),
-            fertilizerType = fertilizerType.trim(),
+            fertilizerTypes = cleanedFertTypes,
             createdAt = now,
             nextReminderDate = nextDateIso,
             nowIso = now,
